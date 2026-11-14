@@ -383,6 +383,20 @@ Teslim için en az üç ekran görüntüsü `ekran-goruntuleri/` klasörüne ekl
 | Tarayıcı desteği | Güncel Chrome, Edge, Firefox, Safari |
 
 ---
+## Ekran Görüntüleri
+<img width="1917" height="907" alt="1" src="https://github.com/user-attachments/assets/b0f452be-6f52-45b0-8284-9fa60ba69772" />
+
+<img width="1495" height="771" alt="2 " src="https://github.com/user-attachments/assets/6f468974-3ab2-4e01-a6ec-9d9d7e27ee5e" />
+
+<img width="1902" height="826" alt="3 " src="https://github.com/user-attachments/assets/e8c56c03-3ac9-4292-989b-9c4b10136a40" />
+
+<img width="1850" height="891" alt="4 png" src="https://github.com/user-attachments/assets/7b08a949-137a-4f7b-973d-335c8538533a" />
+
+<img width="1917" height="906" alt="5 " src="https://github.com/user-attachments/assets/ba52c3be-4ec5-4ba5-85fd-ee4f0a79ea9e" />
+
+<img width="1917" height="901" alt="6 " src="https://github.com/user-attachments/assets/3119b308-0b1c-40b3-af12-866ad773d808" />
+
+---
 
 **Hazırlayan:** Bünyamin Burak Ulaşlı 
 **Öğrenci No:** 254309049
