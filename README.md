@@ -1,6 +1,6 @@
 # Yonca Hastanesi — Hastane Randevu Yönetim Sistemi
 
-Hastaların kendi hesaplarıyla randevu aldığı, yöneticinin bu talepleri onayladığı PHP + MySQL tabanlı randevu sistemi. Framework ve hazır kütüphane kullanılmadan, düz PHP ile yazılmıştır.
+Hastaların kendi hesaplarıyla randevu aldığı, yöneticinin bu talepleri onayladığı PHP + MySQL tabanlı randevu sistemi. Framework ve hazır kütüphane kullanılmadan, düz PHP ile yazılmıştır..
 
 ![Yönetici paneli: onay bekleyen randevu uyarısı ve bütün randevular](ekran-goruntuleri/23-yonetici-onay.png)
 
