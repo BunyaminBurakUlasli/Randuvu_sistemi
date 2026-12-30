@@ -1,0 +1,5 @@
+# Satır sonları depoda tek biçimde (LF) tutulur
+* text=auto
+*.docx binary
+*.png binary
+*.jpg binary

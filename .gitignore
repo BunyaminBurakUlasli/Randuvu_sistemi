@@ -1,0 +1,11 @@
+# Word'ün geçici kilit dosyaları
+~$*
+
+# İşletim sistemi dosyaları
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Kayıt ve yedek dosyaları
+*.log
+*.bak
