@@ -1,306 +1,399 @@
 # Yonca Hastanesi — Hastane Randevu Yönetim Sistemi
 
-**Ders:** İnternet Programcılığı I (PHP)
-**Proje konusu:** Hastane poliklinikleri için randevu kayıt ve takip sistemi
-**Çalışma biçimi:** Bireysel
-**Teknoloji:** PHP 8 + HTML5 + CSS3 + JavaScript (isteğe bağlı iyileştirmeler)
-**Veri saklama:** PHP dizileri + `$_SESSION` 
+Hastaların kendi hesaplarıyla randevu aldığı, yöneticinin bu talepleri onayladığı PHP + MySQL tabanlı randevu sistemi. Framework ve hazır kütüphane kullanılmadan, düz PHP ile yazılmıştır.
 
+![Yönetici paneli: onay bekleyen randevu uyarısı ve bütün randevular](ekran-goruntuleri/23-yonetici-onay.png)
 
+| | |
+|---|---|
+| **Ders** | İnternet Programcılığı I (PHP) |
+| **Çalışma biçimi** | Bireysel |
+| **Hazırlayan** | Bünyamin Burak Ulaşlı |
+| **Öğrenci no** | 254309049 |
+| **Teknoloji** | PHP 8, MySQL / MariaDB (PDO), HTML5, CSS3, JavaScript |
+| **Ortam** | XAMPP (PHP 8.2.12, MariaDB 10.4.32) |
 
-## 1. Projenin Adı ve Amacı
+## İçindekiler
 
-**Yonca Hastanesi**, bir hastanenin poliklinik randevularını tek bir panelden
-oluşturmasını, listelemesini, filtrelemesini ve yönetmesini sağlayan PHP tabanlı bir
-kayıt ve takip sistemidir.
-
-Projenin amacı yalnızca görsel bir sayfa hazırlamak değil; PHP ile veri okuyan, veri
-doğrulayan, kullanıcı işlemlerine tepki veren ve sayfa yenilendiğinde verisini koruyan
-çalışır bir uygulama ortaya koymaktır.
-
-Kullanıcı;
-
-- günün muayene programını ve genel istatistikleri tek ekranda görür,
-- arama, poliklinik, durum ve tarih filtrelerini birlikte kullanabilir,
-- yeni randevu oluşturabilir, hatalı girişlerde açıklayıcı mesaj alır,
-- randevunun durumunu güncelleyebilir, randevuyu silebilir,
-- tüm verileri örnek veriye geri döndürebilir.
-
-Uygulama on dört poliklinik (Dahiliye, Kardiyoloji, Ortopedi, Göz, Diş, Dermatoloji,
-Çocuk Sağlığı, KBB, Nöroloji, Üroloji, Kadın Doğum, Fizik Tedavi, Göğüs, Psikiyatri)
-ve her poliklinikte **Op. Dr., Doç. Dr. ve Prof. Dr.** unvanlarıyla üçer hekim olmak
-üzere toplam **42 doktor** seçeneği ile çalışır. Doktor listesi seçilen polikliniğe göre
-gruplanır. Randevu saatleri **08:30 – 17:30** arasında 30 dakikalık dilimlerden oluşur.
+1. [Özellikler](#1-özellikler)
+2. [Randevu akışı ve yetkiler](#2-randevu-akışı-ve-yetkiler)
+3. [Ekran görüntüleri](#3-ekran-görüntüleri)
+4. [Kurulum](#4-kurulum)
+5. [Kullanım](#5-kullanım)
+6. [Randevu kuralları](#6-randevu-kuralları)
+7. [Proje yapısı](#7-proje-yapısı)
+8. [Veritabanı](#8-veritabanı)
+9. [Güvenlik](#9-güvenlik)
+10. [Testler](#10-testler)
+11. [Ders gereksinimleri](#11-ders-gereksinimleri)
+12. [Bilinen sınırlar](#12-bilinen-sınırlar)
+13. [Yapay zekâ kullanım açıklaması](#13-yapay-zekâ-kullanım-açıklaması)
+14. [Teslim kontrol listesi](#14-teslim-kontrol-listesi)
 
 ---
 
-## 2. Projede Bulunan Özellikler
+## 1. Özellikler
 
-### 2.1 Zorunlu özellikler
+**Hasta**
 
-| Gereksinim | Uygulamadaki karşılığı |
-|---|---|
-| Ana sayfa, uygulama adı ve açıklaması | `index.php` — hero bölümü, tanıtım metni, poliklinikler ve “Neden Yonca Hastanesi?” bölümleri |
-| Kayıtların PHP ile listelenmesi | `foreach` döngüsüyle tablo satırları ve mobil kart görünümü |
-| Her kayıtta en az 4 bilgi alanı | Hasta adı, telefon/e-posta, poliklinik, doktor, tarih-saat, durum, hasta notu |
-| Yeni kayıt ekleme | `ekle.php` — 4 adımlı randevu formu |
-| POST ile veri gönderme | Ekleme, silme, durum güncelleme ve sıfırlama işlemlerinin tamamı `POST` |
-| PHP tarafında veri doğrulama | `randevu_dogrula()` — zorunlu alan, biçim, tarih/saat ve çakışma kontrolleri |
-| Kayıt silme | `sil.php` — yalnızca `POST` + CSRF doğrulaması ile |
-| Kayıt filtreleme | Poliklinik, durum, tarih ve serbest metin araması (`GET`) |
-| Özet bilgiler / sayaçlar | Toplam, bugün, bekleyen, onaylı, tahmini gelir ve doluluk göstergeleri |
-| `htmlspecialchars()` ile güvenli çıktı | Tüm kullanıcı kaynaklı metinler `e()` yardımcı fonksiyonu üzerinden basılır |
-| `$_SESSION` ile kalıcılık | Randevular, son ID, CSRF anahtarı ve bildirimler oturumda saklanır |
-| En az 2 kullanıcı tanımlı fonksiyon | `randevu_dogrula()`, `filtrele_ve_sirala()`, `istatistikler()`, `takvim_verisi()`, `para_formatla()`, `turkce_tarih()` ve daha fazlası |
-| Koşul yapıları | Doğrulama, filtreleme, sıralama, durum renkleri ve boş durum kontrolleri |
-| HTML / CSS / PHP ayrımı | PHP mantığı kök dosyalarda, ortak HTML parçaları `includes/` altında, stiller `assets/css/style.css` içinde |
+- Ad soyad ve şifreyle hesap açar. E-posta isteğe bağlıdır.
+- Kendi adına randevu alır; poliklinik, doktor, gün ve saati seçer.
+- Randevusunun onay durumunu izler, değiştirir veya iptal eder.
 
-### 2.2 Ek özellikler
+**Yönetici**
 
-- **Yalnızca açık tema:** Koyu tema, tema düğmesi ve `localStorage` tema tercihi tamamen kaldırılmıştır. Arayüz her zaman açık teal–mavi paletle görüntülenir.
-- **CSRF koruması:** Tüm yazma işlemleri (`ekle`, `sil`, `durum`, `sifirla`) tek kullanımlık oturum anahtarıyla doğrulanır.
-- **Çakışma kontrolü:** Aynı tarih ve saatte ikinci bir randevu oluşturulması engellenir.
-- **Geçmiş tarih/saat koruması:** Geçmiş tarih ve bugün için geçmiş saat seçilemez.
-- **Durum yönetimi:** Bekliyor, Onaylandı, Tamamlandı ve İptal durumları arasında geçiş.
-- **Gelişmiş listeleme:** Arama, poliklinik, durum, tarih filtreleri; akıllı, tarihe göre ve isme göre sıralama.
-- **Filtre çipleri:** Aktif filtreler tek tek kaldırılabilir.
-- **Mini takvim:** Aylık randevu yoğunluğu ve güne tıklayarak filtreleme.
-- **Gösterge paneli:** Toplam kayıt, bugünkü randevu, bekleyen iş, tahmini gelir ve doluluk oranı.
-- **Donut grafik:** Durum dağılımı.
-- **Detay ve silme modalları:** JavaScript varsa şık onay penceresi; JavaScript yoksa normal `POST` formu çalışmaya devam eder.
-- **Poliklinik bazlı doktor kadrosu:** Her poliklinikte Op. Dr., Doç. Dr. ve Prof. Dr. unvanlı üç hekim bulunur; doktor seçimi seçilen polikliniğe göre gruplanır ve uyuşmayan seçim otomatik olarak “Fark etmez”e döner.
-- **Doktor rütbesine göre ücretlendirme:** Poliklinik taban ücretine doktor unvanı eklenir; Op. Dr. taban ücret, Doç. Dr. +%25, Prof. Dr. +%50. “Fark etmez” seçiminde taban ücret uygulanır.
-- **Canlı randevu özeti:** Form doldurulurken poliklinik, tarih, saat, doktor, süre ve muayene ücreti anlık güncellenir.
-- **Duyarlı tasarım:** Mobil menü, mobil kart tablosu ve kırılma noktaları.
-- **Erişilebilirlik:** Klavye odağı, `aria-*` nitelikleri, “içeriğe geç” bağlantısı, renk kontrastı ve `prefers-reduced-motion` desteği.
-- **Yazdırma desteği:** Menü, filtre ve işlem sütunları yazdırırken gizlenir.
-- **Türkçe biçimlendirme:** Tarih, saat, telefon ve para birimi Türkçe biçimde gösterilir.
+- Bütün hesapların randevularını tek listede görür, hesaba göre süzer.
+- Bekleyen talepler için uyarı alır; randevuları onaylar, tamamlar, düzenler, iptal eder veya siler.
+- Toplam randevu, günlük doluluk ve tahmini gelir göstergelerini izler.
 
-### 2.3 Tasarım paleti
+**Genel**
 
-Arayüz yalnızca açık temada çalışır ve şu renk ailesini kullanır:
-
-| Rol | Renk |
-|---|---|
-| Ana marka (teal) | `#0f766e` |
-| İkincil (cyan) | `#0891b2` |
-| Vurgu (blue) | `#0284c7` |
-| Yumuşak mint arka plan | `#f4faf9` / `#e8f5f2` |
-| Metin (navy-teal) | `#0c2422` |
-| Uyarı | `#d97706` |
-| Hata / tehlike | `#dc2626` |
+- 14 poliklinik ve 42 doktor (her poliklinikte bir Op. Dr., bir Doç. Dr., bir Prof. Dr.)
+- Muayene süresini dikkate alan doktor çakışma kontrolü
+- Kelimeyle arama; poliklinik, durum ve tarih filtreleri; yedi sıralama seçeneği
+- Aylık takvim, durum grafiği ve form doldurulurken güncellenen randevu özeti
+- Açık ve koyu tema; seçim tarayıcıda hatırlanır
+- Telefon ve tablet uyumlu görünüm, yazdırma düzeni
+- Klavye odağı, `aria-*` etiketleri ve `prefers-reduced-motion` desteği
 
 ---
 
-## 3. Klasör Yapısı
+## 2. Randevu akışı ve yetkiler
 
-```text
-Randuvu_sistemi/
-│
-├── index.php                 → Ana sayfa, filtreleme, listeleme ve istatistikler
-├── ekle.php                  → Yeni randevu formu, doğrulama ve kayıt işlemi
-├── sil.php                   → POST + CSRF korumalı kayıt silme
-├── durum.php                 → POST + CSRF korumalı durum güncelleme
-├── sifirla.php               → Örnek verileri geri yükleme
-├── functions.php             → Veri, doğrulama, filtreleme ve biçimlendirme fonksiyonları
-│
-├── includes/
-│   ├── header.php            → Ortak <head>, üst menü ve bildirimler
-│   ├── footer.php            → CTA, alt bilgi, modallar ve script bağlantıları
-│   └── icons.php             → Satır içi SVG tıbbi ikon kitaplığı
-│
-├── assets/
-│   ├── css/
-│   │   └── style.css         → Tüm stiller, açık tema değişkenleri ve duyarlı tasarım
-│   ├── js/
-│   │   └── app.js            → Menü, modal, canlı özet ve form etkileşimleri
-│   └── img/
-│       └── favicon.svg       → Uygulama simgesi (teal–cyan tıbbi artı)
-│
-├── ekran-goruntuleri/
-│   ├── 01-ana-sayfa.png
-│   ├── 02-yeni-randevu.png
-│   └── 03-filtreleme.png
-│
-└── README.md
+```mermaid
+stateDiagram-v2
+    [*] --> Bekliyor: Randevu alınır
+    Bekliyor --> Onaylandı: Yönetici onaylar
+    Onaylandı --> Bekliyor: Hasta gün, saat, doktor veya polikliniği değiştirir
+    Onaylandı --> Tamamlandı: Yönetici tamamlar
+    Bekliyor --> İptal: Hasta veya yönetici iptal eder
+    Onaylandı --> İptal: Hasta veya yönetici iptal eder
 ```
 
-> `includes/` ve `assets/` klasörleri doğrudan tarayıcıdan açılmak için değil, PHP
-> sayfaları tarafından dahil edilmek için kullanılır. `theme-init.js` dosyası koyu tema
-> kaldırıldığı için silinmiştir.
+Hasta ve yönetici aynı kaydı görür. Yönetici onayladığında, hasta sayfasını yenileyince randevusu “Onaylandı” olarak görünür.
+
+| İşlem | Hasta | Yönetici |
+|---|---|---|
+| Randevu alma | Yalnızca kendi adına | Herkes için |
+| Listeleme | Yalnızca kendi kayıtları | Bütün hesaplar |
+| Onaylama ve tamamlama | — | ✓ |
+| Düzenleme | Saati geçmemiş, bekleyen veya onaylı kendi randevusu | ✓ |
+| İptal | Saati geçmemiş, bekleyen veya onaylı kendi randevusu | Bekleyen ve onaylı randevular |
+| Silme | — | ✓ |
+| Örnek verileri sıfırlama | — | ✓ |
+
+Yetkiler `functions.php` içindeki `randevu_izinleri()` fonksiyonunda tanımlıdır. Hem düğmelerin görünürlüğü hem de sunucudaki denetim bu fonksiyonu kullanır.
 
 ---
 
-## 4. XAMPP Üzerinde Çalıştırma
+## 3. Ekran görüntüleri
+
+| Giriş | Hasta paneli |
+|---|---|
+| ![Giriş ekranı](ekran-goruntuleri/19-giris-ekrani.png) | ![Hastanın kendi randevuları ve onay durumları](ekran-goruntuleri/20-hasta-paneli.png) |
+
+| Randevu formu | Pazar günü kontrolü |
+|---|---|
+| ![Randevu formu ve canlı özet](ekran-goruntuleri/21-randevu-formu.png) | ![Pazar seçilince saatlerin kapanması](ekran-goruntuleri/22-pazar-kapali.png) |
+
+| Koyu tema | Telefon |
+|---|---|
+| ![Koyu temada yönetici ana sayfası](ekran-goruntuleri/24-koyu-tema.png) | <img src="ekran-goruntuleri/25-mobil.png" alt="Telefonda randevu listesi" width="260"> |
+
+Görüntülerdeki kişiler ve telefon numaraları örnektir. `01`–`18` numaralı dosyalar projenin önceki haftalarına aittir.
+
+---
+
+## 4. Kurulum
 
 ### Gereksinimler
 
-- XAMPP (Apache + PHP 8.x). Proje **PHP 8.2.12** ile test edilmiştir.
-- `mbstring` eklentisi (XAMPP'ta varsayılan olarak açıktır).
-- Modern bir tarayıcı (Chrome, Edge, Firefox).
+- XAMPP: Apache, MySQL/MariaDB ve PHP 8.0 veya üzeri
+- `pdo_mysql` ve `mbstring` eklentileri (XAMPP'ta açık gelir)
+- Güncel bir tarayıcı
 
-### Adım adım kurulum
+### Adımlar
 
-1. XAMPP Control Panel'i açın ve **Apache** servisini başlatın.
-2. Proje klasörünü `C:\xampp\htdocs\` altına kopyalayın. Örneğin:
-   ```text
-   C:\xampp\htdocs\Randuvu_sistemi\
+1. Projeyi `htdocs` klasörüne indirin. ZIP olarak indirdiyseniz klasörün adını `Randuvu_sistemi` yapın.
+
+   ```powershell
+   cd C:\xampp\htdocs
+   git clone https://github.com/BunyaminBurakUlasli/Randuvu_sistemi.git
    ```
-3. Tarayıcıda şu adresi açın:
-   ```text
-   http://localhost/Randuvu_sistemi/index.php
+
+2. XAMPP Control Panel'den **Apache** ve **MySQL**'i başlatın.
+
+3. Veritabanını kurun. `http://localhost/phpmyadmin` adresinde **İçe Aktar** sekmesinden `kurulum.sql` dosyasını seçin veya komut satırını kullanın:
+
+   ```powershell
+   cmd /c '"C:\xampp\mysql\bin\mysql.exe" -u root --default-character-set=utf8mb4 < "C:\xampp\htdocs\Randuvu_sistemi\kurulum.sql"'
    ```
-4. İlk açılışta 10 adet örnek hastane randevusu otomatik olarak yüklenir.
 
-### Alternatif: PHP yerleşik sunucusu
+   > **Dikkat:** `kurulum.sql`, `kullanicilar` ve `randevular` tablolarını silip baştan oluşturur. Kullanılan bir sistemde yeniden çalıştırırsanız bütün hesaplar ve randevular silinir.
 
-Apache kullanmak istemiyorsanız proje klasöründe şu komutu çalıştırabilirsiniz:
+4. `http://localhost/Randuvu_sistemi/` adresini açın.
 
-```powershell
-C:\xampp\php\php.exe -S 127.0.0.1:8080 -t "C:\xampp\htdocs\Randuvu_sistemi"
+### Yönetici hesabı oluşturma
+
+Kurulumla gelen hesapların ikisi de hastadır, hazır yönetici hesabı yoktur.
+
+1. Giriş ekranında **İlk kez geliyorum** bölümünden bir hesap açın.
+2. phpMyAdmin'in SQL sekmesinde bu hesabı yönetici yapın:
+
+   ```sql
+   UPDATE yonca_hastanesi.kullanicilar
+   SET rol = 'yonetici'
+   WHERE ad_soyad = 'Ad Soyadınız';
+   ```
+
+3. Sayfayı yenileyin. Yeniden giriş yapmak gerekmez, çünkü rol her istekte veritabanından okunur.
+
+### Örnek hasta hesapları
+
+| Ad soyad | E-posta | Şifre | Randevu |
+|---|---|---|---|
+| Ayşe Yılmaz | `ayse@yonca.test` | `Ayse123!` | 6 |
+| Mehmet Kaya | `mehmet@yonca.test` | `Mehmet123!` | 4 |
+
+Bu bilgiler giriş ekranındaki “Test hesapları” bölümünde de yazar. Sistemi gerçek kullanıma açmadan önce hesapları ve bu bölümü kaldırın.
+
+### Bağlantı ayarları
+
+Varsayılan ayarlar XAMPP'a göredir: `127.0.0.1:3306`, kullanıcı `root`, boş şifre. Farklı bir sunucu için `baglanti.php` içindeki `YONCA_DB_*` sabitlerini değiştirin. Gerçek bir sunucunun şifresini herkese açık bir depoya yüklemeyin.
+
+---
+
+## 5. Kullanım
+
+**Hasta olarak randevu alma**
+
+1. Hesabınıza girin ve **Randevu oluştur** düğmesine basın.
+2. Telefonunuzu kontrol edin, polikliniği seçin.
+3. Gün, saat ve isterseniz doktor seçin. “Fark etmez” derseniz o poliklinikteki boş bir doktor yeterlidir.
+4. Sağdaki özeti kontrol edip formu gönderin. Randevu listenize “Bekliyor” olarak düşer.
+
+**Yönetici olarak onaylama**
+
+1. Listenin üstündeki uyarıdan **Bekleyenleri göster** düğmesine basın.
+2. Satırdaki ✓ simgesiyle onaylayın.
+3. Aynı satırdan randevunun ayrıntısını açabilir, düzenleyebilir, iptal edebilir veya silebilirsiniz.
+
+**Arama ve filtreleme**
+
+- Arama kutusu hasta adı, telefon, e-posta, poliklinik ve doktor adında arar.
+- Filtreler birlikte çalışır ve adres çubuğunda saklanır. Seçili filtreler tek tek kaldırılabilir.
+- Takvimde bir güne tıklamak o günün randevularını listeler.
+- Sıralama seçenekleri: akıllı, tarih (artan/azalan), id (artan/azalan), isim ve en yeni.
+
+---
+
+## 6. Randevu kuralları
+
+| Konu | Kural |
+|---|---|
+| Çalışma günleri | Pazartesi – Cumartesi. Pazar günü seçilince saatler kapanır, sunucu da kaydı reddeder. |
+| Saatler | 08:30 – 17:30 arasında 30 dakikalık başlangıç saatleri |
+| Tarih aralığı | Bugünden itibaren en fazla bir yıl; geçmiş gün ve saat seçilemez |
+| Doktor çakışması | Bir doktorun muayeneleri üst üste gelemez. Kontrol bütün hesaplardaki randevulara bakar. |
+| Muayene süresi | Süre poliklinikten okunur. Psikiyatri 40 dakikadır; 11:00'de randevusu olan doktora 10:30 ve 11:30 için randevu verilmez. |
+| “Fark etmez” | Doktoru seçilmemiş randevular da kapasiteden düşer. Boş doktor kalmadıysa saat dolu sayılır. |
+| Hasta çakışması | Hasta, kendi randevularıyla üst üste gelen ikinci bir randevu alamaz. |
+| İptal | İptal edilen randevunun saati başka hastalara açılır. |
+| Ad soyad | 3–80 karakter; harf, boşluk, nokta, kesme işareti ve tire |
+| Telefon | Zorunlu, 11 haneli, `0` ile başlar |
+| Hasta notu | En fazla 500 karakter |
+
+### Poliklinikler ve ücretler
+
+| Poliklinik | Süre | Taban ücret | | Poliklinik | Süre | Taban ücret |
+|---|---|---|---|---|---|---|
+| Dahiliye | 20 dk | ₺450 | | KBB | 20 dk | ₺500 |
+| Kardiyoloji | 25 dk | ₺650 | | Nöroloji | 25 dk | ₺600 |
+| Ortopedi | 25 dk | ₺600 | | Üroloji | 20 dk | ₺550 |
+| Göz | 20 dk | ₺500 | | Kadın Doğum | 25 dk | ₺650 |
+| Diş | 30 dk | ₺550 | | Fizik Tedavi | 30 dk | ₺600 |
+| Dermatoloji | 20 dk | ₺500 | | Göğüs | 20 dk | ₺550 |
+| Çocuk Sağlığı | 20 dk | ₺450 | | Psikiyatri | 40 dk | ₺700 |
+
+Op. Dr. ve “Fark etmez” seçiminde taban ücret geçerlidir. Doç. Dr. için %25, Prof. Dr. için %50 eklenir.
+
+---
+
+## 7. Proje yapısı
+
+```text
+Randuvu_sistemi/
+├── giris.php          Giriş ve hesap açma
+├── cikis.php          Oturumu kapatma
+├── index.php          Hasta ve yönetici paneli: liste, filtre, takvim, istatistik
+├── ekle.php           Yeni randevu formu
+├── duzenle.php        Randevu düzenleme
+├── durum.php          Onaylama, tamamlama, iptal
+├── sil.php            Silme (yalnızca yönetici)
+├── sifirla.php        Örnek verileri geri yükleme (yalnızca yönetici)
+├── functions.php      Oturum, yetki, doğrulama, sorgu ve biçimlendirme fonksiyonları
+├── baglanti.php       PDO bağlantısı
+├── kurulum.sql        Veritabanı şeması ve örnek veriler
+├── includes/
+│   ├── header.php     Sayfa başı, üst menü, bildirimler
+│   ├── footer.php     Alt bilgi ve açılır pencereler
+│   └── icons.php      SVG simgeler
+├── assets/
+│   ├── css/style.css  Genel stiller, açık ve koyu tema değişkenleri
+│   ├── css/giris.css  Giriş ekranı stilleri
+│   ├── js/app.js      Menü, açılır pencere, tema ve form etkileşimleri
+│   └── img/favicon.svg
+├── sql/               1. hafta SQL alıştırmaları
+├── raporlar/          Haftalık çalışma raporları (Word)
+└── ekran-goruntuleri/
 ```
 
-Ardından `http://127.0.0.1:8080` adresini açın.
+`sql/` klasörü 1. haftanın konu konu ayrılmış alıştırmalarıdır ve hesap tablosunu içermez. **Kurulum için yalnızca `kurulum.sql` dosyasını kullanın.**
 
-> **Not:** Projeyi `file://` yoluyla doğrudan açmayın. PHP dosyaları yalnızca bir web
-> sunucusu üzerinden çalışır.
+### Öne çıkan fonksiyonlar
 
-### Verileri sıfırlama
-
-Alt bilgideki **“Demo verilerini sıfırla”** düğmesi, oturumdaki tüm değişiklikleri
-silip 10 örnek randevuyu yeniden yükler. Veriler tarayıcı oturumuna bağlı olduğu için
-tarayıcı kapatıldığında oturum sona ererse örnek veriler yeniden oluşturulur.
-
----
-
-## 5. Kullanım Rehberi
-
-### Ana sayfa
-
-- Üstteki sayaç kartları toplam kaydı, bugünkü randevuları, bekleyen işleri ve tahmini geliri gösterir.
-- **Ara** alanı hasta adı, telefon, e-posta ve poliklinik adında arama yapar.
-- **Poliklinik**, **Durum** ve **Tarih** alanları birlikte filtrelenebilir.
-- Sıralama menüsüyle akıllı sıralama, tarih (artan/azalan), isim veya en yeni seçilebilir.
-- Durum sekmeleri tek tıkla ilgili durumu filtreler.
-- Takvimdeki bir güne tıklamak o güne ait randevuları listeler.
-- Satırdaki göz simgesi randevu detaylarını, çöp kutusu simgesi silme onayını açar.
-- Randevu durumu satırdaki menüden değiştirilebilir.
-
-### Yeni randevu
-
-1. **Poliklinik** seçin (14 poliklinik, süre ve muayene ücreti bilgisiyle).
-2. **Tarih** ve **saat** belirleyin. Geçmiş saatler otomatik olarak devre dışı kalır.
-3. **Hasta ve iletişim bilgileri**ni girin.
-4. **Doktor** seçin (liste seçilen polikliniğe göre filtrelenir) ve varsa **hasta notu** ekleyin.
-5. Sağdaki canlı özeti kontrol edip **“Randevuyu oluştur”** düğmesine basın.
-
-### Ücretlendirme
-
-- **Op. Dr.:** Poliklinik taban ücreti.
-- **Doç. Dr.:** Taban ücret + %25.
-- **Prof. Dr.:** Taban ücret + %50.
-- **Fark etmez:** Taban ücret.
-- Seçilen doktora göre tutar, yeni randevu formundaki canlı özette ve randevu detayında anlık güncellenir. Tahmini gelir göstergesi de bu tutarı kullanır.
-
-### Doğrulama kuralları
-
-- Ad soyad zorunlu, 3–80 karakter ve yalnızca harf/boşluk/`.`/`'`/`-` içerebilir.
-- Telefon zorunlu ve Türkiye formatında olmalıdır (`05XX XXX XX XX`).
-- E-posta isteğe bağlıdır; girilirse geçerli olmalıdır.
-- Poliklinik, tarih ve saat zorunludur.
-- Geçmiş tarih, bugün için geçmiş saat ve bir yıldan uzak tarih kabul edilmez.
-- Aynı tarih ve saatte ikinci randevu oluşturulamaz.
-- Hasta notu en fazla 500 karakter olabilir.
+| Fonksiyon | Görevi |
+|---|---|
+| `randevu_dogrula()` | Form alanlarını ve randevu kurallarını denetler |
+| `randevu_cakismasi()` | Muayene süresine göre doktor ve poliklinik doluluğunu denetler |
+| `randevu_izinleri()` | Role ve duruma göre izin verilen işlemleri belirler |
+| `kayit_kapsami()` | Sorguların tek hesapla mı, bütün hesaplarla mı çalışacağını belirler |
+| `filtrele_ve_sirala()` | Arama, filtre ve sıralamayı uygular |
+| `istatistikler()` | Panel göstergelerini hesaplar |
 
 ---
 
-## 6. Test Senaryoları
+## 8. Veritabanı
 
-Aşağıdaki senaryolar proje tesliminden önce çalıştırılmış ve başarıyla geçmiştir.
+Veritabanı adı `yonca_hastanesi`, karakter kümesi `utf8mb4_turkish_ci`.
 
-| # | Senaryo | Beklenen sonuç | Durum |
-|---|---|---|---|
-| 1 | Formu tamamen boş gönderme | Zorunlu alanlar için açıklayıcı hata mesajları | ✅ Geçti |
-| 2 | Geçersiz e-posta ve telefon girme | Alan bazlı doğrulama mesajları | ✅ Geçti |
-| 3 | Geçerli bilgilerle randevu ekleme | Kayıt listeye eklenir, başarı bildirimi görünür | ✅ Geçti |
-| 4 | Aynı tarih/saat ile ikinci kayıt | “Bu tarih ve saatte zaten bir randevu var” uyarısı | ✅ Geçti |
-| 5 | Bugün için geçmiş saat seçme | Saat alanında hata mesajı | ✅ Geçti |
-| 6 | Kayıt durumunu “Onaylandı” yapma | Durum rozeti ve sayaçlar güncellenir | ✅ Geçti |
-| 7 | `q=Elif` araması | Yalnızca eşleşen kayıt listelenir | ✅ Geçti |
-| 8 | `hizmet=dermatoloji&durum=onaylandi` filtresi | İki koşula uyan kayıt listelenir, filtre çipleri görünür | ✅ Geçti |
-| 9 | Takvimde ay değiştirme | Seçili ay URL'de korunur | ✅ Geçti |
-| 10 | Kaydı POST ile silme | Kayıt listeden kalkar, başarı bildirimi görünür | ✅ Geçti |
-| 11 | Geçersiz CSRF anahtarıyla silme | İşlem reddedilir, hata bildirimi görünür | ✅ Geçti |
-| 12 | `sil.php` adresine GET ile erişme | İşlem reddedilir, kayıt silinmez | ✅ Geçti |
-| 13 | Örnek verileri geri yükleme | 10 örnek randevu yeniden yüklenir | ✅ Geçti |
-| 14 | Mobil görünüm (≈460 px) | Yatay kaydırma yok, menü ve kartlar düzgün | ✅ Geçti |
-| 15 | Açık tema tutarlılığı | Tüm sayfalarda teal–mavi palet; koyu tema/tema düğmesi yok | ✅ Geçti |
-| 16 | JavaScript kapalıyken silme | Normal `POST` formu ile silme çalışır | ✅ Geçti |
+```mermaid
+erDiagram
+    kullanicilar ||--o{ randevular : "sahibidir"
+    kullanicilar {
+        int id PK
+        varchar ad_soyad
+        varchar eposta UK "boş olabilir"
+        varchar sifre_hash
+        enum rol "kullanici, yonetici"
+        datetime olusturma
+    }
+    randevular {
+        int id PK
+        int kullanici_id FK
+        varchar ad_soyad
+        varchar telefon
+        varchar eposta "boş olabilir"
+        varchar hizmet "poliklinik anahtarı"
+        date tarih
+        time saat
+        varchar personel "doktor anahtarı"
+        enum durum "bekliyor, onaylandi, tamamlandi, iptal"
+        varchar hasta_notu "boş olabilir"
+        tinyint sms
+        datetime olusturma
+    }
+```
 
-**Ek kontroller**
-
-- Tüm PHP dosyaları `php -l` ile sözdizimi kontrolünden geçirildi.
-- Sayfalar HTTP 200 döndürüyor; PHP uyarı/hata çıktısı yok.
-- Tarayıcı konsolunda hata bulunmuyor.
-- Lighthouse (Masaüstü): **Erişilebilirlik 1.00**, **En İyi Uygulamalar 1.00**, **SEO 1.00** (açık tema).
-- `theme-init.js` dosyasına ve `data-theme` niteliğine hiçbir dosyada rastlanmıyor.
-
----
-
-## 7. Güvenlik Notları
-
-- Kullanıcıdan gelen tüm metinler ekrana basılırken `htmlspecialchars()` kullanan `e()` fonksiyonundan geçirilir.
-- Yazma işlemleri yalnızca `POST` kabul eder; bağlantı ile silme engellenir.
-- Her yazma işleminde `csrf_dogrula()` ile oturum anahtarı kontrol edilir.
-- Oturum çerezi `HttpOnly` ve `SameSite=Lax` olarak ayarlanır; HTTPS varsa `Secure` eklenir.
-- Yönlendirme adresleri `guvenli_donus()` ile yalnızca `index.php` ve `ekle.php` ile sınırlandırılır.
-- Dosya sistemi veya veritabanı erişimi olmadığı için SQL enjeksiyonu riski bu sürümde yoktur; MySQL'e geçişte `PDO` ve hazır ifadeler (prepared statements) kullanılmalıdır.
+- `rol` alanındaki `kullanici` değeri hasta hesabını gösterir.
+- Bir hesap silinirse randevuları da silinir (`ON DELETE CASCADE`).
+- Poliklinik ve doktor bilgileri veritabanında değil, `functions.php` içindeki `hizmetler()` ve `personeller()` dizilerinde tutulur.
 
 ---
 
-## 8. Bilinen Eksikler ve Sonraki Adımlar
+## 9. Güvenlik
 
-Bu teslim, projenin **ilk sürümüdür (MVP)**. Bilinen eksikler:
-
-- Veriler `$_SESSION` içinde tutulur; tarayıcı oturumu sona erdiğinde kalıcı olarak saklanmaz.
-- Kullanıcı girişi ve yetkilendirme yoktur.
-- Kayıt güncelleme ekranı henüz yoktur (durum güncelleme vardır).
-- Çakışma kontrolü tarih + saat bazındadır; doktor bazlı çakışma kontrolü eklenebilir.
-- E-posta/SMS gönderimi simülasyondur; gerçek entegrasyon yoktur.
-- Ekran görüntüleri `ekran-goruntuleri/` klasöründedir; teslimden önce güncel hâlleriyle değiştirilebilir.
-
-Planlanan geliştirmeler:
-
-1. MySQL + PDO ile kalıcı veri saklama.
-2. Kayıt düzenleme (update) ekranı.
-3. Kullanıcı adı/parola ile giriş ve rol bazlı yetkilendirme.
-4. Doktor bazlı takvim ve çakışma kontrolü.
-5. E-posta/SMS hatırlatmaları.
-6. Dışa aktarma (CSV/PDF) ve gelişmiş raporlama.
+- **Şifreler** `password_hash()` ile özetlenir, `password_verify()` ile doğrulanır.
+- **SQL enjeksiyonu:** Kullanıcıdan gelen değerler PDO hazırlanan sorgularıyla, parametre olarak gönderilir.
+- **XSS:** Kullanıcı metinleri `htmlspecialchars()` kullanan `e()` fonksiyonuyla basılır.
+- **CSRF:** Formla yapılan bütün yazma işlemleri oturuma özel anahtarla doğrulanır ve yalnızca `POST` kabul eder.
+- **Yetki:** Kayıt sahipliği ve rol sunucuda denetlenir. Hesap açarken gönderilen `rol` değeri dikkate alınmaz.
+- **Oturum:** Girişte oturum kimliği yenilenir. Çerez `HttpOnly` ve `SameSite=Lax` olarak ayarlanır, HTTPS'te `Secure` eklenir.
+- **Yönlendirme:** Dönüş adresi yalnızca `index.php` ve `ekle.php` olabilir.
 
 ---
 
-## 9. Yapay Zekâ Kullanım Açıklaması
+## 10. Testler
 
-> Bu bölüm, ödev duyurusunun **“Kural 4 — Yapay zekâ kullanımını belirtmelisiniz”**
-> maddesi gereğince hazırlanmıştır.
+Güncel sürüm, temiz bir veritabanında HTTP istekleriyle çalışan 55 otomatik kontrolden geçirildi ve hepsi başarılı oldu. Testler PHP 8.3 ve MariaDB 10.11 ile, projenin bir kopyasında yapıldı. Test betiği bu depoda yer almaz.
 
-### 9.1 Kullanılan yapay zekâ araçları
+| Alan | Denenen durumlar |
+|---|---|
+| Hesap | E-postasız kayıt, yanlış şifre, kısa veya eşleşmeyen şifre, aynı adla ikinci kayıt, girişsiz erişim, çıkış |
+| Onay akışı | Hasta talebi “Bekliyor” olur, yönetici onayı iki tarafta görünür, saat değişince yeniden onay gerekir, not değişince onay korunur |
+| Yetki | Hasta onaylayamaz, silemez, başkasının kaydına dokunamaz, başkası adına randevu alamaz, veri sıfırlayamaz |
+| Çakışma | Aynı doktor ve saat (farklı hesaplardan), 40 dakikalık psikiyatri muayenesi, “Fark etmez” kapasitesi, iptal edilen saatin açılması |
+| Doğrulama | Boş form, geçersiz telefon ve e-posta, pazar günü, geçmiş tarih, bir yıldan uzak tarih |
+| Güvenlik | Geçersiz CSRF anahtarı, `GET` ile silme, betik ve SQL enjeksiyonu denemeleri |
+| Liste | Arama, durum filtresi, birlikte filtreleme, sıralama, boş sonuç |
 
-- **OpenCode masaüstü uygulamasındaki yapay zekâ kodlama ajanı** (PHP, HTML, CSS ve JavaScript kodunun üretilmesi, düzenlenmesi ve test edilmesi).
-- **Gemini** (proje konusu ve özellik listesi üzerine fikir alma, hata mesajları ve metin taslakları).
+Ayrıca hasta ve yönetici akışı tarayıcıda baştan sona denendi, koyu temada yazıların kontrastı WCAG AA ölçütüyle ölçüldü.
 
-### 9.2 Kullanım amaçları
+---
 
-- Proje konusunun ve özellik kapsamının netleştirilmesi.
-- PHP sayfalarının, ortak `includes/` dosyalarının ve yardımcı fonksiyonların yazılması.
-- Form doğrulama kurallarının ve hata mesajlarının oluşturulması.
-- Arayüz tasarımı, açık tema CSS değişkenleri ve duyarlı tasarım.
-- JavaScript ile modal ve canlı randevu özeti gibi etkileşimlerin eklenmesi.
-- Hataların ayıklanması, erişilebilirlik ve renk kontrastı düzeltmeleri.
-- Test senaryolarının çalıştırılması ve README taslağının hazırlanması.
+## 11. Ders gereksinimleri
 
-### 9.3 Kullanılan örnek istem (prompt)
+| Gereksinim | Karşılığı |
+|---|---|
+| Kayıtların PHP ile listelenmesi | `index.php`, `foreach` ile tablo satırları |
+| POST ile kayıt ekleme | `ekle.php` |
+| Kayıt düzenleme | `duzenle.php`, PDO `UPDATE` |
+| Kayıt silme | `sil.php`, `POST` + CSRF |
+| Sunucu tarafında doğrulama | `randevu_dogrula()` |
+| Arama, filtreleme ve sıralama | `mevcut_filtreler()`, `filtrele_ve_sirala()` |
+| Özet bilgiler | `istatistikler()` |
+| Güvenli çıktı | `e()` / `htmlspecialchars()` |
+| PDO ile MySQL | `baglanti.php`, hazırlanan sorgular |
+| Kullanıcı girişi ve oturum | `giris.php`, `cikis.php`, `$_SESSION` |
+| Kayıt sahipliği ve rol | `kullanici_id`, `rol`, `kayit_kapsami()`, `randevu_izinleri()` |
+
+### Gelişim süreci
+
+| Aşama | Kazanım | Rapor |
+|---|---|---|
+| İlk sürüm (Kasım) | Oturumda tutulan kayıtlarla listeleme, ekleme, silme ve filtreleme | — |
+| 1. hafta | Tablo tasarımı, örnek kayıtlar ve SELECT sorguları | [03.12.2026](raporlar/1.Hafta_03.12.2026.docx), [SQL kodları](raporlar/SQL_Kodlari_Siniflandirilmis.docx) |
+| 2. hafta | PDO bağlantısı, veritabanından listeleme ve ekleme | [10.12.2026](raporlar/2.Hafta_10.12.2026.docx) |
+| 3. hafta | Kayıt düzenleme ve silme | [16.12.2026](raporlar/3.Hafta_16.12.2026.docx) |
+| 4. hafta | Arama, filtreleme ve sıralama | [24.12.2026](raporlar/4.Hafta_24.12.2026.docx) |
+| 5. hafta | Giriş, oturum ve kayıt sahipliği | [29.12.2026](raporlar/5.Hafta_29.12.2026.docx) |
+| Güncel sürüm | Hesap açma, hasta ve yönetici rolleri, onay akışı, süreye göre çakışma kontrolü, pazar kapalı kuralı, koyu tema | — |
+
+---
+
+## 12. Bilinen sınırlar
+
+- Şifre değiştirme ve şifre sıfırlama ekranı yoktur.
+- Aynı ad soyada sahip iki kişi ayrı hesap açamaz.
+- Yönetici atama yalnızca veritabanından yapılır.
+- SMS tercihi kaydedilir ama mesaj gönderilmez.
+- Resmî tatiller tanımlı değildir, yalnızca pazar günleri kapalıdır.
+- Son randevu 17:30'da başlar; muayene bu saatten sonra biter.
+- Yönetici, günü gelmemiş bir randevuyu da “Tamamlandı” olarak işaretleyebilir.
+- Aramada `ı` ve `I` harfleri eşleşmez; “ışık” araması “Işık” soyadını bulmaz.
+- Art arda hatalı giriş denemelerine sınır konmamıştır.
+
+---
+
+## 13. Yapay zekâ kullanım açıklaması
+
+Bu bölüm, ödev duyurusundaki “Kural 4 — Yapay zekâ kullanımını belirtmelisiniz” maddesi gereğince hazırlanmıştır.
+
+### Kullanılan araçlar
+
+- **OpenCode** masaüstü uygulamasındaki kodlama ajanı: ilk beş haftada PHP, HTML, CSS ve JavaScript kodunun üretilmesi, düzenlenmesi ve test edilmesi.
+- **Gemini:** konu ve özellik listesi için fikir alma, hata mesajları ve metin taslakları.
+- **Claude (Anthropic):** güncel sürümdeki giriş ekranı, hesap açma, hasta ve yönetici rolleri, onay akışı, çakışma ve pazar günü kontrolleri, koyu tema, testler, ekran görüntüleri ve bu README.
+
+### Kullanım amaçları
+
+- Sayfaların, ortak dosyaların ve yardımcı fonksiyonların yazılması
+- Doğrulama kurallarının ve hata mesajlarının oluşturulması
+- Arayüz tasarımı ve mobil uyum
+- Hata ayıklama, yetki ve güvenlik denetimleri, test senaryoları
+
+<details>
+<summary>İlk sürüm için kullanılan örnek istem</summary>
 
 ```text
 İnternet Programcılığı I dersi için PHP tabanlı bir randevu kayıt ve takip sistemi
@@ -322,82 +415,30 @@ istemiyorum. HTML, CSS ve PHP ayrı dosyalarda dursun. Önce dosya yapısını v
 fonksiyonları planla, sonra kodu üret.
 ```
 
-### 9.4 Öğrencinin kendi yaptığı geliştirmeler
+İlk sürüm verileri oturumda tutuyordu. 2. haftada MySQL'e geçildi, güncel sürümde koyu tema eklendi.
 
-- Proje konusunu (hastane randevu sistemi) ve poliklinik/doktor/durum listesini belirledim.
-- Hangi alanların zorunlu olacağına ve iş kurallarına karar verdim.
+</details>
+
+### Öğrencinin katkısı
+
+- Proje konusunu, poliklinik, doktor ve durum listesini belirledim.
+- Zorunlu alanlara ve iş kurallarına karar verdim.
 - Uygulamayı XAMPP üzerinde çalıştırıp formu, filtreleri, silme ve durum güncelleme akışlarını test ettim.
-- Hata mesajlarının ve Türkçe metinlerin anlaşılır olması için düzeltmeler istedim.
 - Renk paletini, sayfa düzenini ve mobil görünümü kontrol edip geri bildirim verdim.
-- Koyu temanın tamamen kaldırılmasını ve açık teal–mavi paletin uygulanmasını istedim.
-- Ortaya çıkan kodları satır satır inceleyerek fonksiyonların ve oturum yapısının nasıl çalıştığını öğrendim.
-- README ve ekran görüntülerini teslim formatına göre düzenledim.
-
-
-## 10. Ekran Görüntüleri
-
-Teslim için en az üç ekran görüntüsü `ekran-goruntuleri/` klasörüne eklenmiştir:
-
-1. `01-ana-sayfa.png` — Ana sayfa, istatistikler ve randevu listesi.
-2. `02-yeni-randevu.png` — Yeni randevu formu ve canlı özet.
-3. `03-filtreleme.png` — “Bekliyor” durumuna göre filtrelenmiş liste.
+- Giriş ekranının yenilenmesini, e-postanın isteğe bağlı olmasını ve koyu temanın düzeltilmesini istedim.
+- Yönetici ve hasta rollerinin eklenmesini istedim; yönetici yetkilerine ve randevuların yönetici onayından geçmesine karar verdim.
+- Ortaya çıkan kodları inceleyerek fonksiyonların ve oturum yapısının nasıl çalıştığını öğrendim.
 
 ---
 
-## 11. Teslim Kontrol Listesi
+## 14. Teslim kontrol listesi
 
-- [x] Kaynak dosyalar (PHP, HTML, CSS, JS) hazır
-- [x] `README.md` hazır
-- [x] En az üç ekran görüntüsü hazır
-- [x] Ana sayfa PHP sunucusunda açılıyor
-- [x] Kayıtlar doğru şekilde listeleniyor
-- [x] Yeni kayıt eklenebiliyor (POST)
-- [x] Boş ve hatalı girişler kontrol ediliyor
-- [x] Kayıt silinebiliyor (POST)
-- [x] Kayıtlar poliklinik, durum, tarih ve metne göre filtrelenebiliyor
-- [x] Toplam kayıt ve durum sayaçları çalışıyor
-- [x] Kullanıcı girdileri `htmlspecialchars()` ile güvenli gösteriliyor
-- [x] `$_SESSION` ile sayfa yenilendiğinde veriler korunuyor
-- [x] En az iki anlamlı kullanıcı tanımlı fonksiyon var
-- [x] En az bir `foreach` döngüsü ve koşul yapıları var
-- [x] Koyu tema ve tema düğmesi tamamen kaldırıldı
-- [x] Yapay zekâ kullanımı, amaçları, örnek istem ve öğrenci katkısı belirtildi
-- [x] ZIP dosyası `OgrenciNo_Ad_Soyad_PHP_Proje.zip` adıyla oluşturuldu
-- [x] Proje Microsoft Teams üzerindeki ödev alanına yüklendi
-- [ ] Kod açıklaması ve canlı gösterim için hazırlık yapıldı
-
----
-
-## 12. Kısa Teknik Özet
-
-| Konu | Açıklama |
-|---|---|
-| Dil / sürüm | PHP 8.2 |
-| Sunucu | Apache (XAMPP) veya PHP yerleşik sunucusu |
-| Veri kaynağı | `functions.php` içindeki diziler + `$_SESSION` |
-| Form yöntemleri | Ekleme/silme/güncelleme: `POST`, filtreleme: `GET` |
-| Güvenlik | `htmlspecialchars()`, CSRF, POST zorunluluğu, güvenli yönlendirme |
-| Fonksiyonlar | `randevu_dogrula`, `filtrele_ve_sirala`, `istatistikler`, `takvim_verisi`, `para_formatla`, `turkce_tarih`, `csrf_token`, `csrf_dogrula`, `guvenli_donus`, `poliklinik_doktorlari`, `doktor_zam_orani`, `doktor_ucreti` |
-| Tema | Yalnızca açık tema; teal `#0f766e`, cyan `#0891b2`, blue `#0284c7` |
-| Dış bağımlılık | Google Fonts (Manrope + Playfair Display); başka kütüphane yok |
-| Tarayıcı desteği | Güncel Chrome, Edge, Firefox, Safari |
-
----
-## Ekran Görüntüleri
-<img width="1917" height="907" alt="1" src="https://github.com/user-attachments/assets/b0f452be-6f52-45b0-8284-9fa60ba69772" />
-
-<img width="1495" height="771" alt="2 " src="https://github.com/user-attachments/assets/6f468974-3ab2-4e01-a6ec-9d9d7e27ee5e" />
-
-<img width="1902" height="826" alt="3 " src="https://github.com/user-attachments/assets/e8c56c03-3ac9-4292-989b-9c4b10136a40" />
-
-<img width="1850" height="891" alt="4 png" src="https://github.com/user-attachments/assets/7b08a949-137a-4f7b-973d-335c8538533a" />
-
-<img width="1917" height="906" alt="5 " src="https://github.com/user-attachments/assets/ba52c3be-4ec5-4ba5-85fd-ee4f0a79ea9e" />
-
-<img width="1917" height="901" alt="6 " src="https://github.com/user-attachments/assets/3119b308-0b1c-40b3-af12-866ad773d808" />
-
----
-
-**Hazırlayan:** Bünyamin Burak Ulaşlı 
-**Öğrenci No:** 254309049
-**Teslim tarihi:** 8 Kasım 2026
+- [x] Kaynak dosyalar, `kurulum.sql` ve README hazır
+- [x] Kayıtlar MySQL'den listeleniyor; ekleme, düzenleme ve silme PDO hazırlanan sorgularıyla yapılıyor
+- [x] Boş ve hatalı girişler sunucuda denetleniyor, açıklayıcı mesaj gösteriliyor
+- [x] Arama, filtreleme ve sıralama birlikte çalışıyor
+- [x] Şifreler özetlenerek saklanıyor, giriş ve çıkış oturumla yönetiliyor
+- [x] Hasta yalnızca kendi kayıtlarına erişiyor, onay yetkisi yöneticide
+- [x] `kurulum.sql` temiz bir veritabanında denendi
+- [x] Haftalık raporlar ve ekran görüntüleri depoda
+- [x] Yapay zekâ kullanımı ve öğrenci katkısı belirtildi
