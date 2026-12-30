@@ -3,7 +3,8 @@
  * YoncaHastanesi — Randevu durumu güncelleme (onayla / tamamla / iptal et)
  */
 require_once __DIR__ . '/functions.php';
-oturum_hazirla();
+$kullanici = giris_zorunlu();
+$kapsam = kayit_kapsami($kullanici);
 
 $donus = guvenli_donus($_POST['donus'] ?? 'index.php');
 
@@ -25,10 +26,20 @@ if ($id <= 0 || !isset(durumlar()[$yeniDurum])) {
     yonlendir($donus);
 }
 
-if (randevu_durum_guncelle($id, $yeniDurum)) {
+$randevu = randevu_getir($id, $kapsam);
+$izinler = $randevu !== null ? randevu_izinleri($randevu, $kapsam === null) : [];
+$gerekliIzin = ['onaylandi' => 'onayla', 'tamamlandi' => 'tamamla', 'iptal' => 'iptal'][$yeniDurum] ?? '';
+
+if (empty($izinler[$gerekliIzin])) {
+    flash_ekle('hata', $kapsam !== null && $gerekliIzin !== 'iptal'
+        ? 'Randevuları yalnızca yönetici onaylayabilir.'
+        : 'Bu randevu bulunamadı veya durumu artık değiştirilemez.');
+    yonlendir($donus . '#randevular');
+}
+
+if (randevu_durum_guncelle($id, $yeniDurum, $kapsam)) {
     $mesajlar = [
-        'bekliyor'   => 'Randevu yeniden “Bekliyor” durumuna alındı.',
-        'onaylandi'  => 'Randevu onaylandı. Hastaya bilgi verebilirsiniz.',
+        'onaylandi'  => 'Randevu onaylandı. Hasta da kendi listesinde “Onaylandı” olarak görecek.',
         'tamamlandi' => 'Randevu tamamlandı olarak işaretlendi.',
         'iptal'      => 'Randevu iptal edildi.',
     ];

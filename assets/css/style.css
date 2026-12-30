@@ -3995,7 +3995,8 @@ p {
         display: none;
     }
 
-    .appt-row {
+    .appt-table .appt-row {
+        width: auto;
         margin: 0 12px 10px;
         padding: 8px 11px;
         border: 1px solid var(--line);
@@ -4362,65 +4363,453 @@ p {
         content: "";
     }
 }
-/* --- KOYU TEMA AYARLARI --- */
+/* -------------------------------------------------------------------------
+ * 5. Hafta: Kullanıcı oturumu, giriş ekranı ve sahiplik rozeti
+ * ---------------------------------------------------------------------- */
 
-/* 1. Genel Arka Plan ve Metin */
-[data-theme="dark"] body {
-    background: #0f172a !important; /* Tüm sayfanın arka planını zorla koyu yap */
-    color: #f8fafc !important;
+.user-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 170px;
+    padding: 7px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--ink-2);
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-/* 2. Üst Kısım (Hero) ve Açık Renkli Alanları Kapatma */
-[data-theme="dark"] .hero, 
-[data-theme="dark"] .page-hero,
-[data-theme="dark"] .stats-section,
-[data-theme="dark"] .dashboard {
-    background: #0f172a !important; 
-    background-image: none !important; /* Eski açık renk gradyanları iptal et */
+.user-badge .icon {
+    width: 15px;
+    height: 15px;
+    flex: none;
+    color: var(--brand);
 }
 
-/* 3. Başlıklar (Header) ve Alt Bilgi (Footer) */
-[data-theme="dark"] header,
-[data-theme="dark"] .header {
-    background-color: #0f172a !important;
-    border-bottom: 1px solid #1e293b !important;
+.user-badge span {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-/* 4. Kartlar, Paneller ve Yüzen Kutucuklar (Float Chips) */
-[data-theme="dark"] .panel, 
-[data-theme="dark"] .stat-card, 
-[data-theme="dark"] .agenda-card,
-[data-theme="dark"] .form-card,
-[data-theme="dark"] .float-chip,
-[data-theme="dark"] .summary-card,
-[data-theme="dark"] .info-card,
-[data-theme="dark"] .side-card {
-    background-color: #1e293b !important;
-    border-color: #334155 !important;
-    color: #f8fafc !important;
+.logout-form {
+    display: inline-flex;
+    margin: 0;
 }
 
-/* 5. Yazı Renklerini Düzeltme */
-[data-theme="dark"] h1, 
-[data-theme="dark"] h2, 
-[data-theme="dark"] h3, 
-[data-theme="dark"] strong {
-    color: #ffffff !important;
+.logout-btn {
+    white-space: nowrap;
 }
 
-[data-theme="dark"] p,
-[data-theme="dark"] span,
-[data-theme="dark"] small,
-[data-theme="dark"] .stat-meta,
-[data-theme="dark"] .why-quote {
-    color: #cbd5e1 !important;
+.login-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: clamp(18px, 3vw, 34px);
+    align-items: start;
 }
 
-/* 6. Arama ve Seçim Kutuları (Input / Select) */
-[data-theme="dark"] input,
-[data-theme="dark"] select,
-[data-theme="dark"] textarea {
-    background-color: #0f172a !important;
-    color: #ffffff !important;
-    border-color: #334155 !important;
+.login-intro {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+}
+
+.demo-accounts {
+    display: grid;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.demo-account {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 13px 15px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface-2);
+}
+
+.demo-account .icon {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    flex: none;
+    color: var(--brand);
+}
+
+.demo-account strong {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 800;
+}
+
+.demo-account p {
+    margin-top: 3px;
+    font-size: 10px;
+    line-height: 1.6;
+    color: var(--muted);
+}
+
+.demo-account code {
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--surface-3);
+    font-size: 9.5px;
+    color: var(--brand);
+}
+
+.login-form {
+    display: grid;
+    gap: 15px;
+}
+
+.login-form .field label {
+    font-size: 11px;
+}
+
+.login-form .btn--primary {
+    width: 100%;
+    justify-content: center;
+}
+
+@media (max-width: 900px) {
+    .login-layout {
+        grid-template-columns: 1fr;
+    }
+    .user-badge {
+        display: none;
+    }
+}
+
+.alert--success {
+    border-color: color-mix(in srgb, var(--brand) 30%, transparent);
+    background: color-mix(in srgb, var(--brand) 9%, var(--surface));
+    color: var(--brand);
+}
+
+.demo-accounts-card {
+    margin-top: clamp(16px, 2.5vw, 24px);
+}
+
+.demo-accounts--yatay {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+    .demo-accounts--yatay {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Orta genişlikte satır düğmeleri iki sıraya iner, böylece tablo taşmaz. */
+@media (min-width: 761px) and (max-width: 850px), (min-width: 1025px) and (max-width: 1160px) {
+    .appt-table td,
+    .appt-table thead th {
+        padding-inline: 8px;
+    }
+
+    .row-actions {
+        flex-wrap: wrap;
+        width: 94px;
+        margin-left: auto;
+    }
+
+    .row-actions .icon-btn {
+        width: 30px;
+        height: 30px;
+    }
+}
+
+/* Hasta kendi adını değiştiremez; alan kilitli görünür. */
+.input-wrap input[readonly] {
+    border-style: dashed;
+    background: var(--surface-3);
+    color: var(--ink-2);
+    cursor: default;
+}
+
+/* Yöneticiye onay bekleyen randevu uyarısı */
+.alert--warning {
+    border-color: color-mix(in srgb, var(--amber) 30%, transparent);
+    background: var(--amber-soft);
+    color: var(--ink);
+}
+
+.alert--warning > .icon {
+    color: var(--amber);
+}
+
+.onay-uyarisi {
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.onay-uyarisi .btn {
+    margin-left: auto;
+    flex: none;
+}
+
+@media (max-width: 560px) {
+    .onay-uyarisi {
+        flex-wrap: wrap;
+    }
+
+    .onay-uyarisi .btn {
+        width: 100%;
+    }
+}
+
+/* Orta genişlikte üst menü sıkışır; "Çıkış yap" ekran dışına taşmasın. */
+@media (min-width: 901px) and (max-width: 1360px) {
+    #tema-degistir {
+        width: 40px;
+        height: 40px;
+        flex: none;
+        padding: 0;
+    }
+
+    .tema-text,
+    .header-inner .brand-text small {
+        display: none;
+    }
+
+    .header-inner {
+        gap: 12px;
+    }
+
+    .main-nav a {
+        padding-inline: 9px;
+        white-space: nowrap;
+    }
+
+    .user-badge {
+        max-width: 140px;
+    }
+}
+
+/* Menüde "Yeni randevu" bağlantısı olduğu için düğme burada gizlenir. */
+@media (min-width: 901px) and (max-width: 1240px) {
+    .header-cta[href="ekle.php"] {
+        display: none;
+    }
+}
+
+@media (min-width: 901px) and (max-width: 1070px) {
+    .user-badge {
+        display: none;
+    }
+
+    .main-nav a {
+        padding-inline: 6px;
+    }
+}
+
+/* Dar ekranda tema düğmesi yalnızca simge gösterir; menü düğmesine yer kalır. */
+@media (max-width: 900px) {
+    #tema-degistir {
+        width: 40px;
+        height: 40px;
+        flex: none;
+        margin-left: auto;
+        padding: 0;
+    }
+
+    .tema-text {
+        display: none;
+    }
+}
+
+@media (max-width: 480px) {
+    .header-inner {
+        gap: 8px;
+        padding: 0 8px 0 10px;
+    }
+
+    .header-inner .brand {
+        gap: 8px;
+    }
+
+    .header-inner .brand-text strong {
+        font-size: 15px;
+    }
+
+    .header-actions {
+        gap: 6px;
+    }
+
+    .logout-btn {
+        padding-inline: 10px;
+    }
+}
+
+@media (max-width: 374px) {
+    .header-inner .brand-mark {
+        width: 34px;
+        height: 34px;
+    }
+
+    .header-inner .brand-text strong {
+        font-size: 13.5px;
+    }
+}
+
+/* -------------------------------------------------------------------------
+   Koyu tema
+   Renkler :root değişkenlerinin koyu karşılıklarıyla değişir; bileşenler ayrıca
+   boyanmaz. Yalnızca değişken kullanmayan yerler aşağıda tek tek ele alınır.
+   Çıktı (print) her zaman açık temadadır.
+   ------------------------------------------------------------------------- */
+@media screen {
+    [data-theme="dark"] {
+        color-scheme: dark;
+
+        --bg: #0a1615;
+        --bg-soft: #0f1f1d;
+        --surface: #12221f;
+        --surface-2: #182b28;
+        --surface-3: #213733;
+        --ink: #eaf4f2;
+        --ink-2: #cfe0dd;
+        --muted: #a3bab6;
+        --muted-2: #9ab2ae;
+        --muted-3: #b4c8c4;
+        --line: rgba(190, 230, 224, 0.13);
+        --line-strong: rgba(190, 230, 224, 0.26);
+
+        --brand: #2dd4bf;
+        --brand-600: #2dd4bf;
+        --brand-700: #7ce3d5;
+        --brand-soft: #17403b;
+        --pink: #38bdd8;
+        --pink-soft: #123c47;
+        --coral: #fb7185;
+        --teal: #4fd8c6;
+        --teal-soft: #17403b;
+        --amber: #fbbf24;
+        --amber-soft: #43320f;
+        --blue: #38bdf8;
+        --blue-soft: #123a52;
+        --danger: #fb8a8a;
+        --danger-soft: #4a1f24;
+        --ok: #4fd8c6;
+        --ok-soft: #17403b;
+
+        --gradient: linear-gradient(135deg, #0f766e 0%, #0b7285 48%, #0369a1 100%);
+        --gradient-soft: linear-gradient(135deg, rgba(45, 212, 191, 0.16), rgba(56, 189, 216, 0.10));
+
+        --shadow-xs: 0 2px 8px rgba(0, 0, 0, 0.30);
+        --shadow-sm: 0 10px 30px -18px rgba(0, 0, 0, 0.70);
+        --shadow-md: 0 24px 60px -34px rgba(0, 0, 0, 0.85);
+        --shadow-lg: 0 40px 90px -40px rgba(0, 0, 0, 0.90);
+
+        --header-bg: rgba(18, 34, 31, 0.88);
+        --footer-bg: #071110;
+        --selection: rgba(45, 212, 191, 0.30);
+    }
+
+    [data-theme="dark"] .tone-violet { --tone: #2dd4bf; --tone-soft: #17403b; --tone-ink: #8fe9dc; }
+    [data-theme="dark"] .tone-rose   { --tone: #38bdd8; --tone-soft: #123c47; --tone-ink: #93dff0; }
+    [data-theme="dark"] .tone-amber  { --tone: #fbbf24; --tone-soft: #43320f; --tone-ink: #fcd77a; }
+    [data-theme="dark"] .tone-teal   { --tone: #2dd4bf; --tone-soft: #17403b; --tone-ink: #8fe9dc; }
+    [data-theme="dark"] .tone-blue   { --tone: #38bdf8; --tone-soft: #123a52; --tone-ink: #9bdcfb; }
+    [data-theme="dark"] .tone-coral  { --tone: #fb7185; --tone-soft: #4a1f2a; --tone-ink: #fdb0bb; }
+    [data-theme="dark"] .tone-indigo { --tone: #94a3b8; --tone-soft: #2b3844; --tone-ink: #d3dce6; }
+    [data-theme="dark"] .tone-mint   { --tone: #34d399; --tone-soft: #14402f; --tone-ink: #93ecc6; }
+
+    [data-theme="dark"] .toast--basari { --tone: #2dd4bf; }
+    [data-theme="dark"] .toast--hata   { --tone: #fb7185; }
+    [data-theme="dark"] .toast--bilgi  { --tone: #2dd4bf; }
+
+    /* Gradyan yazılar koyu zeminde daha açık tonlarla okunur. */
+    [data-theme="dark"] .grad-text,
+    [data-theme="dark"] .hero h1 em,
+    [data-theme="dark"] .brand-text strong span {
+        background-image: linear-gradient(135deg, #4fd8c6 0%, #4cc9dc 48%, #5cc4fa 100%);
+    }
+
+    /* Beyaz yazılı küçük sayaç koyu marka tonunda kalır. */
+    [data-theme="dark"] .status-tab.is-active b {
+        background: #0f766e;
+    }
+
+    /* Açık tonlu zemin üstündeki beyaz yazı ve işaret koyuya döner. */
+    [data-theme="dark"] .service-card__badge,
+    [data-theme="dark"] .service-link:hover,
+    [data-theme="dark"] .service-option input:checked + .service-option__inner .service-option__icon,
+    [data-theme="dark"] .service-option input:checked + .service-option__inner .service-option__check {
+        color: #06201d;
+    }
+
+    [data-theme="dark"] .btn--danger {
+        background: linear-gradient(135deg, #dc2645, #be123c);
+    }
+
+    /* Renkli kartlar: koyu temada daha derin tonlar, daha belirgin yazı. */
+    [data-theme="dark"] .next-card {
+        background:
+            radial-gradient(140% 120% at 100% 0%, rgba(8, 145, 178, 0.28), transparent 58%),
+            linear-gradient(150deg, #0a3f3b 0%, #0c564f 52%, #0b5063 100%);
+        border-color: var(--line);
+    }
+
+    [data-theme="dark"] .next-person .avatar {
+        background: rgba(255, 255, 255, 0.10);
+    }
+
+    [data-theme="dark"] .cta-inner {
+        background:
+            radial-gradient(85% 140% at 100% 0%, rgba(8, 145, 178, 0.28), transparent 55%),
+            linear-gradient(135deg, #0a433e 0%, #0c5a53 54%, #075070 100%);
+    }
+
+    [data-theme="dark"] .why-panel {
+        background:
+            radial-gradient(90% 120% at 95% 5%, rgba(8, 145, 178, 0.22), transparent 56%),
+            radial-gradient(80% 110% at 5% 100%, rgba(20, 184, 166, 0.14), transparent 55%),
+            linear-gradient(145deg, #0a2b28 0%, #0c403b 48%, #0b4550 100%);
+    }
+
+    [data-theme="dark"] .summary-card {
+        background:
+            radial-gradient(110% 90% at 100% 0%, rgba(8, 145, 178, 0.26), transparent 58%),
+            linear-gradient(150deg, #0a2f2c 0%, #0b4641 52%, #0b4a5a 100%);
+    }
+
+    [data-theme="dark"] .kicker--light,
+    [data-theme="dark"] .next-label,
+    [data-theme="dark"] .next-person small,
+    [data-theme="dark"] .cta-copy p,
+    [data-theme="dark"] .why-visual p,
+    [data-theme="dark"] .why-item p,
+    [data-theme="dark"] .summary-service small,
+    [data-theme="dark"] .summary-lines li,
+    [data-theme="dark"] .summary-total span,
+    [data-theme="dark"] .summary-note {
+        color: rgba(255, 255, 255, 0.80);
+    }
+
+    [data-theme="dark"] .summary-lines li strong {
+        color: #fff;
+    }
+
+    [data-theme="dark"] .footer-col h3,
+    [data-theme="dark"] .footer-bottom,
+    [data-theme="dark"] .footer-reset,
+    [data-theme="dark"] .brand--footer .brand-text small {
+        color: rgba(255, 255, 255, 0.60);
+    }
+
+    /* Arka plan süsleri koyu zeminde parlamasın. */
+    [data-theme="dark"] .bg-decor {
+        opacity: 0.22;
+    }
+
+    [data-theme="dark"] .hero-visual::before {
+        opacity: 0.16;
+    }
 }

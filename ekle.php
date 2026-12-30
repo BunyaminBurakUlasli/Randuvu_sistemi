@@ -3,7 +3,9 @@
  * YoncaHastanesi — Yeni randevu oluşturma formu
  */
 require_once __DIR__ . '/functions.php';
-oturum_hazirla();
+$kullanici = giris_zorunlu();
+$kullaniciId = (int) $kullanici['id'];
+$yonetici = yonetici_mi($kullaniciId);
 
 $hatalar = [];
 $genelHata = '';
@@ -15,7 +17,7 @@ $veri = [
     'telefon'  => '',
     'eposta'   => '',
     'hizmet'   => '',
-    'tarih'    => date('Y-m-d'),
+    'tarih'    => ilk_uygun_gun(),
     'saat'     => '',
     'personel' => 'farketmez',
     'not'      => '',
@@ -23,16 +25,30 @@ $veri = [
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $sonuc = randevu_dogrula($_POST, randevulari_getir());
+    $girdi = $_POST;
+    if (!$yonetici) {
+        // Hasta yalnızca kendi adına randevu alır; formdan gelen ad dikkate alınmaz.
+        $girdi['ad_soyad'] = $kullanici['ad_soyad'];
+    }
+
+    $sonuc = randevu_dogrula($girdi);
     $veri = $sonuc['veri'];
     $hatalar = $sonuc['hatalar'];
+
+    if (!$yonetici && !isset($hatalar['tarih']) && !isset($hatalar['saat'])
+        && !isset($hatalar['hizmet'])
+        && hasta_saati_dolu($kullaniciId, $veri['ad_soyad'], $veri['hizmet'], $veri['tarih'], $veri['saat'])) {
+        $hatalar['saat'] = 'Bu gün ve saatte zaten bir randevunuz var. Lütfen başka bir saat seçin.';
+    }
 
     if (!csrf_dogrula($_POST['csrf'] ?? null)) {
         $genelHata = 'Oturum doğrulaması başarısız oldu. Sayfayı yenileyip formu tekrar gönderebilirsiniz.';
         flash_ekle('hata', 'Oturum süresi doldu, lütfen tekrar deneyin.');
     } elseif (!$hatalar) {
-        $yeniId = randevu_ekle($veri);
-        flash_ekle('basari', 'Randevunuz oluşturuldu. Onay bekleyenler listesine eklendi.');
+        $yeniId = randevu_ekle($veri, $kullaniciId);
+        flash_ekle('basari', $yonetici
+            ? 'Randevu oluşturuldu. Onay bekleyenler listesine eklendi.'
+            : 'Randevu talebiniz yöneticiye iletildi. Onaylandığında listenizde “Onaylandı” olarak görünecek.');
         yonlendir('index.php?eklendi=' . $yeniId . '#randevular');
     } else {
         // Hata varsa bildirim çıkartan kısım burası
@@ -42,6 +58,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $onHizmet = (string) ($_GET['hizmet'] ?? '');
     if (isset($hizmetListesi[$onHizmet])) {
         $veri['hizmet'] = $onHizmet;
+    }
+
+    if (!$yonetici) {
+        $veri['ad_soyad'] = $kullanici['ad_soyad'];
+        $veri['eposta'] = $kullanici['eposta'];
+
+        // Daha önce kendi adına randevu aldıysa telefonu yeniden yazması gerekmez.
+        foreach (array_reverse(randevulari_getir($kullaniciId)) as $onceki) {
+            if ($onceki['ad_soyad'] === $kullanici['ad_soyad']) {
+                $veri['telefon'] = $onceki['telefon'];
+                $veri['eposta'] = $onceki['eposta'] !== '' ? $onceki['eposta'] : $veri['eposta'];
+                break;
+            }
+        }
     }
 }
 
@@ -77,7 +107,11 @@ require __DIR__ . '/includes/header.php';
         </nav>
 
         <h1>Yeni randevu <em class="grad-text">oluşturun.</em></h1>
-        <p>Hasta bilgilerini, polikliniği ve uygun saat dilimini seçin. Formu gönderdiğinizde randevu “Bekliyor” durumuyla listeye eklenir.</p>
+        <?php if ($yonetici): ?>
+            <p>Hasta bilgilerini, polikliniği ve uygun saat dilimini seçin. Formu gönderdiğinizde randevu “Bekliyor” durumuyla listeye eklenir.</p>
+        <?php else: ?>
+            <p>Polikliniği, doktoru ve size uygun saati seçin. Talebiniz yöneticiye gider, onaylanınca listenizde “Onaylandı” olarak görünür.</p>
+        <?php endif; ?>
 
         <div class="meta-row">
             <span class="meta-pill"><svg class="icon" aria-hidden="true"><use href="#icon-clock"></use></svg> Ortalama 2 dakika</span>
@@ -117,7 +151,7 @@ require __DIR__ . '/includes/header.php';
                         <span class="step-number">01</span>
                         <div>
                             <h2>Hasta bilgileri</h2>
-                            <p>Randevunun kime ait olduğunu ve iletişim bilgilerini girin.</p>
+                            <p><?= $yonetici ? 'Randevunun kime ait olduğunu ve iletişim bilgilerini girin.' : 'Size ulaşabileceğimiz telefon numarasını kontrol edin.' ?></p>
                         </div>
                     </div>
 
@@ -127,13 +161,15 @@ require __DIR__ . '/includes/header.php';
                             <div class="input-wrap">
                                 <svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg>
                                 <input type="text" id="adSoyad" name="ad_soyad" value="<?= e($veri['ad_soyad']) ?>"
-                                       placeholder="Örn. Elif Yılmaz" maxlength="80" required
+                                       placeholder="Örn. Elif Yılmaz" maxlength="80" required <?= $yonetici ? '' : 'readonly' ?>
                                        class="<?= isset($hatalar['ad_soyad']) ? 'is-invalid' : '' ?>"
                                        aria-invalid="<?= isset($hatalar['ad_soyad']) ? 'true' : 'false' ?>"
                                        aria-describedby="<?= isset($hatalar['ad_soyad']) ? 'hataAdSoyad' : '' ?>">
                             </div>
                             <?php if (isset($hatalar['ad_soyad'])): ?>
                                 <p class="field-error" id="hataAdSoyad"><svg class="icon" aria-hidden="true"><use href="#icon-alert"></use></svg><?= e($hatalar['ad_soyad']) ?></p>
+                            <?php elseif (!$yonetici): ?>
+                                <p class="field-hint">Randevu, hesabınızdaki ada alınır.</p>
                             <?php endif; ?>
                         </div>
 
@@ -234,6 +270,8 @@ require __DIR__ . '/includes/header.php';
                             </div>
                             <?php if (isset($hatalar['tarih'])): ?>
                                 <p class="field-error" id="hataTarih"><svg class="icon" aria-hidden="true"><use href="#icon-alert"></use></svg><?= e($hatalar['tarih']) ?></p>
+                            <?php else: ?>
+                                <p class="field-hint" data-tarih-ipucu>Pazartesi – Cumartesi arası randevu alınabilir.</p>
                             <?php endif; ?>
                         </div>
 
@@ -276,10 +314,8 @@ require __DIR__ . '/includes/header.php';
                             </div>
                             <?php if (isset($hatalar['saat'])): ?>
                                 <p class="field-error" id="hataSaat"><svg class="icon" aria-hidden="true"><use href="#icon-alert"></use></svg><?= e($hatalar['saat']) ?></p>
-                            <?php elseif ($bugunMu && !$uygunSlotVar): ?>
-                                <p class="field-hint">Bugün için uygun saat kalmadı. Lütfen başka bir gün seçin.</p>
                             <?php else: ?>
-                                <p class="field-hint">Randevular 08:30 – 17:30 arasında, 30 dakikalık dilimler halindedir.</p>
+                                <p class="field-hint" data-saat-ipucu data-normal="Randevular 08:30 – 17:30 arasında, 30 dakikalık dilimler halindedir."><?= $bugunMu && !$uygunSlotVar ? 'Bugün için uygun saat kalmadı. Lütfen başka bir gün seçin.' : 'Randevular 08:30 – 17:30 arasında, 30 dakikalık dilimler halindedir.' ?></p>
                             <?php endif; ?>
                         </div>
                     </div>

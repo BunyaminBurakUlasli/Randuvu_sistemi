@@ -36,11 +36,16 @@ $flashIkonlari = [
     <meta name="author" content="Yonca Hastanesi">
     <title><?= e($sayfa_baslik) ?></title>
 
+    <script>
+        // Tema, sayfa çizilmeden önce uygulanır; böylece koyu temada beyaz parlama olmaz.
+        try { document.documentElement.setAttribute('data-theme', localStorage.getItem('tema') === 'dark' ? 'dark' : 'light'); } catch (hata) {}
+    </script>
+
     <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/style.css?v=2.0">
+    <link rel="stylesheet" href="assets/css/style.css?v=2.5">
 </head>
 <body>
 <a class="skip-link" href="#main">İçeriğe geç</a>
@@ -78,10 +83,27 @@ $flashIkonlari = [
     <span class="tema-text">Koyu Tema</span>
 </button>
         <div class="header-actions">
-            <a class="btn btn--primary btn--sm header-cta" href="ekle.php">
-                <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
-                Randevu oluştur
-            </a>
+            <?php $aktifKullanici = function_exists('aktif_kullanici') ? aktif_kullanici() : null; ?>
+            <?php if ($aktifKullanici !== null): ?>
+                <?php $aktifYonetici = yonetici_mi((int) $aktifKullanici['id']); ?>
+                <span class="user-badge" title="<?= e($aktifYonetici ? $aktifKullanici['ad_soyad'] . ' (yönetici)' : $aktifKullanici['eposta']) ?>">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-<?= $aktifYonetici ? 'shield' : 'user' ?>"></use></svg>
+                    <span><?= e($aktifYonetici ? 'Yönetici' : $aktifKullanici['ad_soyad']) ?></span>
+                </span>
+                <a class="btn btn--primary btn--sm header-cta" href="ekle.php">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+                    Randevu oluştur
+                </a>
+                <form method="post" action="cikis.php" class="logout-form">
+                    <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+                    <button type="submit" class="btn btn--soft btn--sm logout-btn">Çıkış yap</button>
+                </form>
+            <?php else: ?>
+                <a class="btn btn--primary btn--sm header-cta" href="giris.php">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-user"></use></svg>
+                    Giriş yap
+                </a>
+            <?php endif; ?>
 
             <button type="button" class="nav-toggle" data-menu-degistir aria-expanded="false"
                     aria-controls="mainNav" aria-label="Menüyü aç">

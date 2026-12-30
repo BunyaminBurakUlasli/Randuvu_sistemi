@@ -442,15 +442,27 @@
             var tarih = tarihGirdisi ? tarihGirdisi.value : '';
             var bugun = bugunISO();
             var bugunMu = tarih === bugun;
+            var kapali = tarih !== '' && new Date(tarih + 'T12:00:00').getDay() === 0;
+            var ipucu = form.querySelector('[data-tarih-ipucu]');
             var simdi = new Date();
             var simdiDakika = simdi.getHours() * 60 + simdi.getMinutes();
+
+            if (ipucu) {
+                ipucu.className = kapali ? 'field-error' : 'field-hint';
+                ipucu.textContent = kapali
+                    ? 'Hastanemiz pazar günleri kapalıdır. Başka bir gün seçin.'
+                    : 'Pazartesi – Cumartesi arası randevu alınabilir.';
+            }
+
+            var uygunSaatVar = false;
 
             saatGirdileri.forEach(function (girdi) {
                 var etiket = girdi.closest('.time-chip');
                 var parca = (girdi.value || '00:00').split(':');
                 var dakika = Number(parca[0]) * 60 + Number(parca[1]);
-                var gecmis = bugunMu && dakika <= simdiDakika;
+                var gecmis = kapali || (bugunMu && dakika <= simdiDakika);
 
+                uygunSaatVar = uygunSaatVar || !gecmis;
                 girdi.disabled = gecmis;
                 girdi.required = !gecmis;
 
@@ -462,6 +474,13 @@
                     girdi.checked = false;
                 }
             });
+
+            var saatIpucu = form.querySelector('[data-saat-ipucu]');
+            if (saatIpucu) {
+                saatIpucu.textContent = bugunMu && !kapali && !uygunSaatVar
+                    ? 'Bugün için uygun saat kalmadı. Lütfen başka bir gün seçin.'
+                    : saatIpucu.dataset.normal;
+            }
         }
 
         function sayaciGuncelle() {
@@ -544,9 +563,8 @@ document.addEventListener("DOMContentLoaded", function() {
     const sunIcon = temaButonu.querySelector('.icon-sun');
     const temaText = temaButonu.querySelector('.tema-text');
 
-    // Her yeni sekme açılışında varsayılan olarak 'light' (açık) temayı al
-    const kayitliTema = sessionStorage.getItem('tema') || 'light';
-    htmlEtiketi.setAttribute('data-theme', kayitliTema);
+    // Tema header.php içinde sayfa çizilmeden önce uygulanır; burada yalnızca düğme eşitlenir.
+    const kayitliTema = htmlEtiketi.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
     ikonGuncelle(kayitliTema);
 
     temaButonu.addEventListener('click', function() {
@@ -554,8 +572,8 @@ document.addEventListener("DOMContentLoaded", function() {
         const yeniTema = mevcutTema === 'dark' ? 'light' : 'dark';
         
         htmlEtiketi.setAttribute('data-theme', yeniTema);
-        // Tercihi sadece bu oturum (sekme açık kaldığı sürece) için kaydet
-        sessionStorage.setItem('tema', yeniTema);
+        // Seçim tarayıcıda saklanır; sonraki açılışlarda da geçerlidir.
+        try { localStorage.setItem('tema', yeniTema); } catch (hata) {}
         ikonGuncelle(yeniTema);
     });
 

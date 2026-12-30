@@ -9,16 +9,23 @@ if (!defined('MEDIRANDEVU_BASLATILDI')) {
 
 mb_internal_encoding('UTF-8');
 
+// XAMPP varsayılanı Europe/Berlin olduğu için saat dilimi burada sabitlenir.
+date_default_timezone_set('Europe/Istanbul');
+
+// 2. Hafta: PDO bağlantısı tek dosyadan yüklenir.
+require_once __DIR__ . '/baglanti.php';
+
 /* -------------------------------------------------------------------------
  * Oturum
  * ---------------------------------------------------------------------- */
 
 /**
- * Oturumu başlatır ve ilk ziyarette örnek randevuları yükler.
+ * Oturumu başlatır ve CSRF anahtarını hazırlar.
+ * Randevu verileri artık oturumda değil, MySQL veritabanında tutulur.
  */
 function oturum_hazirla(): void
 {
-    if (session_status() === PHP_SESSION_NONE) {
+    if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
         $params = session_get_cookie_params();
         session_set_cookie_params([
             'lifetime' => 0,
@@ -31,14 +38,331 @@ function oturum_hazirla(): void
         session_start();
     }
 
-    if (!isset($_SESSION['randevular']) || !is_array($_SESSION['randevular'])) {
-        $_SESSION['randevular'] = varsayilan_randevular();
-        $_SESSION['son_id'] = count($_SESSION['randevular']);
-    }
-
     if (!isset($_SESSION['csrf']) || !is_string($_SESSION['csrf']) || strlen($_SESSION['csrf']) < 32) {
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
     }
+}
+
+/* -------------------------------------------------------------------------
+ * Kullanıcı oturumu ve yetki (5. hafta)
+ * ---------------------------------------------------------------------- */
+
+function kullanici_bul_eposta(string $eposta): ?array
+{
+    $sorgu = baglanti()->prepare(
+        'SELECT `id`, `ad_soyad`, `eposta`, `sifre_hash`
+         FROM `kullanicilar`
+         WHERE `eposta` = :eposta
+         LIMIT 1'
+    );
+    $sorgu->execute([':eposta' => $eposta]);
+    $satir = $sorgu->fetch();
+
+    return $satir ?: null;
+}
+
+function giris_dogrula(string $eposta, string $sifre): ?array
+{
+    $kullanici = kullanici_bul_eposta($eposta);
+
+    if ($kullanici === null) {
+        return null;
+    }
+
+    if (!password_verify($sifre, (string) $kullanici['sifre_hash'])) {
+        return null;
+    }
+
+    return $kullanici;
+}
+
+/**
+ * Ad soyad (ve isteğe bağlı e-posta) ile kullanıcı bulur.
+ * E-posta verilmezse ve aynı ad soyadla birden fazla hesap varsa null döner;
+ * bu durumda kullanıcıdan e-posta girmesi istenir.
+ */
+function kullanici_bul_ad_soyad(string $adSoyad, string $eposta = ''): ?array
+{
+    $sql = 'SELECT `id`, `ad_soyad`, `eposta`, `sifre_hash`
+            FROM `kullanicilar`
+            WHERE `ad_soyad` = :ad_soyad';
+    $parametreler = [':ad_soyad' => $adSoyad];
+
+    if ($eposta !== '') {
+        $sql .= ' AND `eposta` = :eposta';
+        $parametreler[':eposta'] = $eposta;
+    }
+
+    $sorgu = baglanti()->prepare($sql . ' LIMIT 2');
+    $sorgu->execute($parametreler);
+    $satirlar = $sorgu->fetchAll();
+
+    return count($satirlar) === 1 ? $satirlar[0] : null;
+}
+
+/**
+ * Ad soyad + parola doğrulaması yapar; e-posta isteğe bağlıdır.
+ */
+function giris_dogrula_ad_soyad(string $adSoyad, string $sifre, string $eposta = ''): ?array
+{
+    $kullanici = kullanici_bul_ad_soyad($adSoyad, $eposta);
+
+    if ($kullanici === null) {
+        return null;
+    }
+
+    return password_verify($sifre, (string) $kullanici['sifre_hash'])
+        ? $kullanici
+        : null;
+}
+
+/**
+ * İlk kez gelen kullanıcı için ad soyad, isteğe bağlı e-posta ve şifreyle hesap oluşturur.
+ * Parola password_hash() ile özetlenir; hata durumunda alan bazlı mesaj döner.
+ *
+ * @return array{kullanici: ?array, hatalar: array<string, string>}
+ */
+function kullanici_kaydet(array $girdi): array
+{
+    $adSoyad = trim((string) ($girdi['ad_soyad'] ?? ''));
+    $eposta = trim((string) ($girdi['eposta'] ?? ''));
+    $sifre = (string) ($girdi['sifre'] ?? '');
+    $sifreTekrar = (string) ($girdi['sifre_tekrar'] ?? '');
+    $hatalar = [];
+
+    if ($adSoyad === '') {
+        $hatalar['ad_soyad'] = 'Ad soyad alanı zorunludur.';
+    } elseif (mb_strlen($adSoyad, 'UTF-8') < 3 || mb_strlen($adSoyad, 'UTF-8') > 80) {
+        $hatalar['ad_soyad'] = 'Ad soyad 3–80 karakter olmalıdır.';
+    } elseif (!preg_match('/^[\p{L}\s.\'-]+$/u', $adSoyad)) {
+        $hatalar['ad_soyad'] = 'Ad soyad yalnızca harf, boşluk ve . \' - karakterlerini içerebilir.';
+    } elseif (kullanici_bul_ad_soyad($adSoyad) !== null) {
+        $hatalar['ad_soyad'] = 'Bu ad soyadla kayıtlı bir hesap zaten var. Giriş yapabilir veya farklı bir ad soyad kullanabilirsiniz.';
+    }
+
+    if ($eposta !== '') {
+        if (!filter_var($eposta, FILTER_VALIDATE_EMAIL)) {
+            $hatalar['eposta'] = 'Geçerli bir e-posta adresi girin veya alanı boş bırakın.';
+        } elseif (kullanici_bul_eposta($eposta) !== null) {
+            $hatalar['eposta'] = 'Bu e-posta adresiyle kayıtlı bir hesap zaten var.';
+        }
+    }
+
+    if (strlen($sifre) < 8) {
+        $hatalar['sifre'] = 'Şifre en az 8 karakter olmalıdır.';
+    } elseif (strlen($sifre) > 72) {
+        $hatalar['sifre'] = 'Şifre en fazla 72 karakter olabilir.';
+    } elseif ($sifre !== $sifreTekrar) {
+        $hatalar['sifre_tekrar'] = 'Şifreler birbiriyle eşleşmiyor.';
+    }
+
+    if ($hatalar !== []) {
+        return ['kullanici' => null, 'hatalar' => $hatalar];
+    }
+
+    $sorgu = baglanti()->prepare(
+        'INSERT INTO `kullanicilar` (`ad_soyad`, `eposta`, `sifre_hash`)
+         VALUES (:ad_soyad, :eposta, :sifre_hash)'
+    );
+    $sorgu->execute([
+        ':ad_soyad'   => $adSoyad,
+        ':eposta'     => $eposta !== '' ? $eposta : null,
+        ':sifre_hash' => password_hash($sifre, PASSWORD_DEFAULT),
+    ]);
+
+    $pdo = baglanti();
+    $yeniId = (int) $pdo->lastInsertId();
+    $bul = $pdo->prepare('SELECT `id`, `ad_soyad`, `eposta`, `sifre_hash` FROM `kullanicilar` WHERE `id` = :id LIMIT 1');
+    $bul->execute([':id' => $yeniId]);
+
+    return ['kullanici' => $bul->fetch() ?: null, 'hatalar' => []];
+}
+
+function giris_yap(array $kullanici): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        oturum_hazirla();
+    }
+
+    if (!headers_sent()) {
+        session_regenerate_id(true);
+    }
+    $_SESSION['kullanici_id'] = (int) $kullanici['id'];
+    $_SESSION['kullanici_ad'] = (string) $kullanici['ad_soyad'];
+    $_SESSION['kullanici_eposta'] = (string) $kullanici['eposta'];
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+}
+
+function cikis_yap(): void
+{
+    oturum_hazirla();
+    $_SESSION = [];
+
+    if (ini_get('session.use_cookies') && !headers_sent()) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', [
+            'expires'  => time() - 42000,
+            'path'     => $params['path'] !== '' ? $params['path'] : '/',
+            'domain'   => $params['domain'] ?? '',
+            'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+
+    session_destroy();
+}
+
+function aktif_kullanici(): ?array
+{
+    oturum_hazirla();
+
+    $id = (int) ($_SESSION['kullanici_id'] ?? 0);
+    if ($id <= 0) {
+        return null;
+    }
+
+    return [
+        'id'      => $id,
+        'ad_soyad'=> (string) ($_SESSION['kullanici_ad'] ?? ''),
+        'eposta'  => (string) ($_SESSION['kullanici_eposta'] ?? ''),
+    ];
+}
+
+function giris_yapildi_mi(): bool
+{
+    return aktif_kullanici() !== null;
+}
+
+function giris_zorunlu(): array
+{
+    $kullanici = aktif_kullanici();
+
+    if ($kullanici === null) {
+        flash_ekle('hata', 'Bu sayfaya erişmek için giriş yapmalısınız.');
+        yonlendir('giris.php');
+    }
+
+    return $kullanici;
+}
+
+/**
+ * Hesabın yönetici olup olmadığını döndürür.
+ * Rol oturumda tutulmaz, her istekte veritabanından okunur; böylece yetki
+ * kaldırıldığında açık oturumlarda da hemen geçersiz olur.
+ */
+function yonetici_mi(int $kullaniciId): bool
+{
+    static $roller = [];
+
+    if (!isset($roller[$kullaniciId])) {
+        $sorgu = baglanti()->prepare('SELECT `rol` FROM `kullanicilar` WHERE `id` = :id LIMIT 1');
+        $sorgu->execute([':id' => $kullaniciId]);
+        $roller[$kullaniciId] = (string) $sorgu->fetchColumn();
+    }
+
+    return $roller[$kullaniciId] === 'yonetici';
+}
+
+/**
+ * Randevu işlemlerinde kullanılacak sahiplik kapsamı.
+ * Yönetici için null (bütün kayıtlar), diğerleri için kendi id değeri döner.
+ */
+function kayit_kapsami(array $kullanici): ?int
+{
+    $id = (int) $kullanici['id'];
+
+    return yonetici_mi($id) ? null : $id;
+}
+
+/**
+ * Bir randevuda hangi işlemlerin yapılabileceğini belirler.
+ * Onaylama, tamamlama ve silme yalnızca yöneticiye aittir. Hasta, saati geçmemiş
+ * bekleyen veya onaylı randevusunu değiştirebilir ya da iptal edebilir.
+ *
+ * @return array{duzenle: bool, onayla: bool, tamamla: bool, iptal: bool, sil: bool}
+ */
+function randevu_izinleri(array $randevu, bool $yonetici): array
+{
+    $durum = (string) ($randevu['durum'] ?? '');
+    $acik = $durum === 'bekliyor' || $durum === 'onaylandi';
+    $gelecekte = strtotime(($randevu['tarih'] ?? '') . ' ' . ($randevu['saat'] ?? '')) > time();
+
+    return [
+        'duzenle' => $yonetici || ($acik && $gelecekte),
+        'onayla'  => $yonetici && $durum === 'bekliyor',
+        'tamamla' => $yonetici && $durum === 'onaylandi',
+        'iptal'   => $acik && ($yonetici || $gelecekte),
+        'sil'     => $yonetici,
+    ];
+}
+
+/**
+ * Hastanın bu saatle üst üste gelen başka bir açık randevusu var mı?
+ */
+function hasta_saati_dolu(int $kullaniciId, string $adSoyad, string $hizmet, string $tarih, string $saat, int $haricId = 0): bool
+{
+    $sorgu = baglanti()->prepare(
+        "SELECT `hizmet`, TIME_FORMAT(`saat`, '%H:%i') AS `saat`
+         FROM `randevular`
+         WHERE `kullanici_id` = :kullanici_id
+           AND `ad_soyad` = :ad_soyad
+           AND `tarih` = :tarih
+           AND `durum` <> 'iptal'
+           AND `id` <> :haric_id"
+    );
+    $sorgu->execute([
+        ':kullanici_id' => $kullaniciId,
+        ':ad_soyad'     => $adSoyad,
+        ':tarih'        => $tarih,
+        ':haric_id'     => $haricId,
+    ]);
+
+    $baslangic = saat_dakika($saat);
+    $bitis = $baslangic + (int) hizmet_bilgisi($hizmet)['sure'];
+
+    foreach ($sorgu->fetchAll() as $satir) {
+        $digerBaslangic = saat_dakika((string) $satir['saat']);
+        $digerBitis = $digerBaslangic + (int) hizmet_bilgisi((string) $satir['hizmet'])['sure'];
+
+        if ($baslangic < $digerBitis && $digerBaslangic < $bitis) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Hesapları randevu sayılarıyla listeler (yönetici ekranı için).
+ *
+ * @return array<int, array{ad_soyad: string, sayi: int}>
+ */
+function hesaplari_getir(): array
+{
+    $sorgu = baglanti()->query(
+        'SELECT k.`id`, k.`ad_soyad`, COUNT(r.`id`) AS `sayi`
+         FROM `kullanicilar` k
+         LEFT JOIN `randevular` r ON r.`kullanici_id` = k.`id`
+         GROUP BY k.`id`, k.`ad_soyad`
+         ORDER BY k.`ad_soyad`'
+    );
+
+    $hesaplar = [];
+    foreach ($sorgu->fetchAll() as $satir) {
+        $hesaplar[(int) $satir['id']] = [
+            'ad_soyad' => (string) $satir['ad_soyad'],
+            'sayi'     => (int) $satir['sayi'],
+        ];
+    }
+
+    return $hesaplar;
+}
+
+function aktif_kullanici_id(): int
+{
+    $kullanici = aktif_kullanici();
+    return $kullanici ? (int) $kullanici['id'] : 0;
 }
 
 /* -------------------------------------------------------------------------
@@ -352,214 +676,305 @@ function saat_dilimleri(): array
 }
 
 /**
- * İlk açılışta yüklenen örnek randevular.
+ * Demo sıfırlamada MySQL'e yüklenen örnek randevular.
  */
-function varsayilan_randevular(): array
+function varsayilan_randevular(int $kullaniciId = 0): array
 {
     $gun = static function (int $offset): string {
-        return date('Y-m-d', strtotime(($offset >= 0 ? '+' : '') . $offset . ' day'));
+        $tarih = date('Y-m-d', strtotime(($offset >= 0 ? '+' : '') . $offset . ' day'));
+
+        // Pazar kapalı: geçmişteki örnek cumartesiye, diğerleri pazartesiye kayar.
+        return hastane_acik_mi($tarih)
+            ? $tarih
+            : date('Y-m-d', strtotime($tarih . ($offset < 0 ? ' -1 day' : ' +1 day')));
     };
 
-    $kayitlar = [
-        [
-            'ad_soyad' => 'Elif Yılmaz',
-            'telefon'  => '0532 418 72 90',
-            'eposta'   => 'elif.yilmaz@ornek.com',
-            'hizmet'   => 'dahiliye',
-            'tarih'    => $gun(0),
-            'saat'     => '10:00',
-            'personel' => 'ayse',
-            'durum'    => 'onaylandi',
-            'not'      => 'Tansiyon ve şeker takibi için kontrol randevusu.',
+    $tum = [
+        1 => [
+            ['ad_soyad' => 'Elif Yılmaz',  'telefon' => '0532 418 72 90', 'eposta' => 'elif.yilmaz@ornek.com',  'hizmet' => 'dahiliye',    'tarih' => $gun(0),  'saat' => '10:00', 'personel' => 'ayse',  'durum' => 'onaylandi',  'not' => 'Tansiyon ve şeker takibi için kontrol randevusu.'],
+            ['ad_soyad' => 'Mert Kaya',    'telefon' => '0541 226 90 31', 'eposta' => 'mert.kaya@ornek.com',    'hizmet' => 'kardiyoloji', 'tarih' => $gun(0),  'saat' => '11:30', 'personel' => 'burak', 'durum' => 'bekliyor',   'not' => 'Efor sırasında çarpıntı şikâyeti var.'],
+            ['ad_soyad' => 'Zeynep Demir', 'telefon' => '0555 903 14 27', 'eposta' => 'zeynep.demir@ornek.com', 'hizmet' => 'dermatoloji', 'tarih' => $gun(0),  'saat' => '14:00', 'personel' => 'onur',  'durum' => 'onaylandi',  'not' => 'Ciltte kaşıntı ve kuruluk şikâyeti bulunuyor.'],
+            ['ad_soyad' => 'Can Aydın',    'telefon' => '0533 771 08 64', 'eposta' => 'can.aydin@ornek.com',    'hizmet' => 'ortopedi',    'tarih' => $gun(0),  'saat' => '16:30', 'personel' => 'selin', 'durum' => 'bekliyor',   'not' => 'Sol dizde ağrı; merdiven inerken artıyor.'],
+            ['ad_soyad' => 'Selin Arslan', 'telefon' => '0507 342 65 18', 'eposta' => 'selin.arslan@ornek.com', 'hizmet' => 'goz',         'tarih' => $gun(1),  'saat' => '09:30', 'personel' => 'emre',  'durum' => 'onaylandi',  'not' => 'Görme bulanıklığı; gözlük numarası kontrolü yapılacak.'],
+            ['ad_soyad' => 'Ahmet Çelik',  'telefon' => '0530 457 91 26', 'eposta' => 'ahmet.celik@ornek.com',  'hizmet' => 'dahiliye',    'tarih' => $gun(-1), 'saat' => '16:00', 'personel' => 'ayse',  'durum' => 'tamamlandi', 'not' => 'Yıllık genel sağlık kontrolü tamamlandı.'],
         ],
-        [
-            'ad_soyad' => 'Mert Kaya',
-            'telefon'  => '0541 226 90 31',
-            'eposta'   => 'mert.kaya@ornek.com',
-            'hizmet'   => 'kardiyoloji',
-            'tarih'    => $gun(0),
-            'saat'     => '11:30',
-            'personel' => 'burak',
-            'durum'    => 'bekliyor',
-            'not'      => 'Efor sırasında çarpıntı şikâyeti var.',
-        ],
-        [
-            'ad_soyad' => 'Zeynep Demir',
-            'telefon'  => '0555 903 14 27',
-            'eposta'   => 'zeynep.demir@ornek.com',
-            'hizmet'   => 'dermatoloji',
-            'tarih'    => $gun(0),
-            'saat'     => '14:00',
-            'personel' => 'onur',
-            'durum'    => 'onaylandi',
-            'not'      => 'Ciltte kaşıntı ve kuruluk şikâyeti bulunuyor.',
-        ],
-        [
-            'ad_soyad' => 'Can Aydın',
-            'telefon'  => '0533 771 08 64',
-            'eposta'   => 'can.aydin@ornek.com',
-            'hizmet'   => 'ortopedi',
-            'tarih'    => $gun(0),
-            'saat'     => '16:30',
-            'personel' => 'selin',
-            'durum'    => 'bekliyor',
-            'not'      => 'Sol dizde ağrı; merdiven inerken artıyor.',
-        ],
-        [
-            'ad_soyad' => 'Selin Arslan',
-            'telefon'  => '0507 342 65 18',
-            'eposta'   => 'selin.arslan@ornek.com',
-            'hizmet'   => 'goz',
-            'tarih'    => $gun(1),
-            'saat'     => '09:30',
-            'personel' => 'emre',
-            'durum'    => 'onaylandi',
-            'not'      => 'Görme bulanıklığı; gözlük numarası kontrolü yapılacak.',
-        ],
-        [
-            'ad_soyad' => 'Burak Şahin',
-            'telefon'  => '0538 610 49 52',
-            'eposta'   => 'burak.sahin@ornek.com',
-            'hizmet'   => 'dis',
-            'tarih'    => $gun(1),
-            'saat'     => '12:00',
-            'personel' => 'merve',
-            'durum'    => 'bekliyor',
-            'not'      => 'Diş eti hassasiyeti ve rutin kontrol muayenesi.',
-        ],
-        [
-            'ad_soyad' => 'Deniz Koç',
-            'telefon'  => '0546 285 77 03',
-            'eposta'   => 'deniz.koc@ornek.com',
-            'hizmet'   => 'cocuk',
-            'tarih'    => $gun(2),
-            'saat'     => '15:00',
-            'personel' => 'deniz',
-            'durum'    => 'onaylandi',
-            'not'      => 'Çocuk hastanın rutin gelişim kontrolü.',
-        ],
-        [
-            'ad_soyad' => 'Ece Yıldız',
-            'telefon'  => '0552 114 36 80',
-            'eposta'   => 'ece.yildiz@ornek.com',
-            'hizmet'   => 'kbb',
-            'tarih'    => $gun(3),
-            'saat'     => '11:00',
-            'personel' => 'ceren',
-            'durum'    => 'bekliyor',
-            'not'      => 'Tekrarlayan boğaz ağrısı ve burun tıkanıklığı.',
-        ],
-        [
-            'ad_soyad' => 'Ahmet Çelik',
-            'telefon'  => '0530 457 91 26',
-            'eposta'   => 'ahmet.celik@ornek.com',
-            'hizmet'   => 'dahiliye',
-            'tarih'    => $gun(-1),
-            'saat'     => '16:00',
-            'personel' => 'ayse',
-            'durum'    => 'tamamlandi',
-            'not'      => 'Yıllık genel sağlık kontrolü tamamlandı.',
-        ],
-        [
-            'ad_soyad' => 'Melis Tunç',
-            'telefon'  => '0544 802 13 59',
-            'eposta'   => 'melis.tunc@ornek.com',
-            'hizmet'   => 'kardiyoloji',
-            'tarih'    => $gun(-3),
-            'saat'     => '13:00',
-            'personel' => 'burak',
-            'durum'    => 'iptal',
-            'not'      => 'Hasta iş programı nedeniyle randevuyu iptal etti.',
+        2 => [
+            ['ad_soyad' => 'Burak Şahin',  'telefon' => '0538 610 49 52', 'eposta' => 'burak.sahin@ornek.com',  'hizmet' => 'dis',         'tarih' => $gun(1),  'saat' => '12:00', 'personel' => 'merve', 'durum' => 'bekliyor',   'not' => 'Diş eti hassasiyeti ve rutin kontrol muayenesi.'],
+            ['ad_soyad' => 'Deniz Koç',    'telefon' => '0546 285 77 03', 'eposta' => 'deniz.koc@ornek.com',    'hizmet' => 'cocuk',       'tarih' => $gun(2),  'saat' => '15:00', 'personel' => 'deniz', 'durum' => 'onaylandi',  'not' => 'Çocuk hastanın rutin gelişim kontrolü.'],
+            ['ad_soyad' => 'Ece Yıldız',   'telefon' => '0552 114 36 80', 'eposta' => 'ece.yildiz@ornek.com',   'hizmet' => 'kbb',         'tarih' => $gun(3),  'saat' => '11:00', 'personel' => 'ceren', 'durum' => 'bekliyor',   'not' => 'Tekrarlayan boğaz ağrısı ve burun tıkanıklığı.'],
+            ['ad_soyad' => 'Melis Tunç',   'telefon' => '0544 802 13 59', 'eposta' => 'melis.tunc@ornek.com',   'hizmet' => 'kardiyoloji', 'tarih' => $gun(-3), 'saat' => '13:00', 'personel' => 'burak', 'durum' => 'iptal',      'not' => 'Hasta iş programı nedeniyle randevuyu iptal etti.'],
         ],
     ];
 
-    $sonuc = [];
-    $simdi = time();
+    if ($kullaniciId > 0) {
+        return $tum[$kullaniciId] ?? [];
+    }
 
-    foreach ($kayitlar as $sira => $kayit) {
-        $kayit['id'] = $sira + 1;
-        $kayit['olusturma'] = $simdi - (count($kayitlar) - $sira) * 5400;
-        $sonuc[] = $kayit;
+    $sonuc = [];
+    foreach ($tum as $kid => $liste) {
+        foreach ($liste as $r) {
+            $r['kullanici_id'] = $kid;
+            $sonuc[] = $r;
+        }
     }
 
     return $sonuc;
 }
 
-/* -------------------------------------------------------------------------
- * Veri erişimi
- * ---------------------------------------------------------------------- */
-
-function randevulari_getir(): array
+function randevu_satirini_donustur(array $satir): array
 {
-    oturum_hazirla();
-
-    return is_array($_SESSION['randevular']) ? $_SESSION['randevular'] : [];
-}
-
-function randevu_ekle(array $veri): int
-{
-    oturum_hazirla();
-
-    $yeniId = (int) ($_SESSION['son_id'] ?? 0) + 1;
-
-    $kayit = [
-        'id'         => $yeniId,
-        'ad_soyad'   => (string) ($veri['ad_soyad'] ?? ''),
-        'telefon'    => (string) ($veri['telefon'] ?? ''),
-        'eposta'     => (string) ($veri['eposta'] ?? ''),
-        'hizmet'     => (string) ($veri['hizmet'] ?? ''),
-        'tarih'      => (string) ($veri['tarih'] ?? ''),
-        'saat'       => (string) ($veri['saat'] ?? ''),
-        'personel'   => (string) ($veri['personel'] ?? 'farketmez'),
-        'durum'      => 'bekliyor',
-        'not'        => (string) ($veri['not'] ?? ''),
-        'olusturma'  => time(),
+    return [
+        'id'           => (int) ($satir['id'] ?? 0),
+        'kullanici_id' => (int) ($satir['kullanici_id'] ?? 0),
+        'ad_soyad'     => (string) ($satir['ad_soyad'] ?? ''),
+        'telefon'    => (string) ($satir['telefon'] ?? ''),
+        'eposta'     => (string) ($satir['eposta'] ?? ''),
+        'hizmet'     => (string) ($satir['hizmet'] ?? ''),
+        'tarih'      => (string) ($satir['tarih'] ?? ''),
+        'saat'       => (string) ($satir['saat'] ?? ''),
+        'personel'   => (string) ($satir['personel'] ?? 'farketmez'),
+        'durum'      => (string) ($satir['durum'] ?? 'bekliyor'),
+        'not'        => (string) ($satir['hasta_notu'] ?? ''),
+        'sms'        => (bool) ($satir['sms'] ?? false),
+        'olusturma'  => strtotime((string) ($satir['olusturma'] ?? '')) ?: time(),
     ];
-
-    $_SESSION['randevular'][] = $kayit;
-    $_SESSION['son_id'] = $yeniId;
-
-    return $yeniId;
 }
 
-function randevu_sil(int $id): bool
+/**
+ * Randevuları MySQL'den okur. Kullanıcı id değeri null ise bütün hesapların
+ * kayıtları döner (yönetici).
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function randevulari_getir(?int $kullaniciId): array
 {
-    oturum_hazirla();
+    $sql = 'SELECT `id`, `kullanici_id`, `ad_soyad`, `telefon`, `eposta`, `hizmet`, `tarih`,
+                   TIME_FORMAT(`saat`, \'%H:%i\') AS `saat`, `personel`, `durum`,
+                   `hasta_notu`, `sms`, `olusturma`
+            FROM `randevular`';
 
-    $kalanlar = [];
-    $silindi = false;
-
-    foreach ($_SESSION['randevular'] as $randevu) {
-        if ((int) ($randevu['id'] ?? 0) === $id) {
-            $silindi = true;
-            continue;
-        }
-        $kalanlar[] = $randevu;
+    $parametreler = [];
+    if ($kullaniciId !== null) {
+        $sql .= ' WHERE `kullanici_id` = :kullanici_id';
+        $parametreler[':kullanici_id'] = $kullaniciId;
     }
 
-    if ($silindi) {
-        $_SESSION['randevular'] = $kalanlar;
+    $sql .= ' ORDER BY `id` ASC';
+
+    $sorgu = baglanti()->prepare($sql);
+    $sorgu->execute($parametreler);
+
+    $sonuc = [];
+    foreach ($sorgu->fetchAll() as $satir) {
+        $sonuc[] = randevu_satirini_donustur($satir);
     }
 
-    return $silindi;
+    return $sonuc;
 }
 
-function randevu_durum_guncelle(int $id, string $yeniDurum): bool
+/**
+ * Tek bir randevuyu id değerine göre MySQL'den getirir.
+ * Kayıt yoksa veya kullanıcıya ait değilse null döndürür.
+ */
+function randevu_getir(int $id, ?int $kullaniciId): ?array
 {
-    oturum_hazirla();
+    $sql = 'SELECT `id`, `kullanici_id`, `ad_soyad`, `telefon`, `eposta`, `hizmet`, `tarih`,
+                   TIME_FORMAT(`saat`, \'%H:%i\') AS `saat`, `personel`, `durum`,
+                   `hasta_notu`, `sms`, `olusturma`
+            FROM `randevular`
+            WHERE `id` = :id';
 
+    $parametreler = [':id' => $id];
+    if ($kullaniciId !== null) {
+        $sql .= ' AND `kullanici_id` = :kullanici_id';
+        $parametreler[':kullanici_id'] = $kullaniciId;
+    }
+
+    $sql .= ' LIMIT 1';
+
+    $sorgu = baglanti()->prepare($sql);
+    $sorgu->execute($parametreler);
+    $satir = $sorgu->fetch();
+
+    return $satir ? randevu_satirini_donustur($satir) : null;
+}
+
+/**
+ * Yeni randevuyu MySQL'e ekler ve oluşan id değerini döndürür.
+ * Kayıt oturumdaki kullanıcıya bağlanır.
+ */
+function randevu_ekle(array $veri, int $kullaniciId): int
+{
+    $sql = 'INSERT INTO `randevular`
+                (`kullanici_id`, `ad_soyad`, `telefon`, `eposta`, `hizmet`, `tarih`, `saat`,
+                 `personel`, `durum`, `hasta_notu`, `sms`)
+            VALUES
+                (:kullanici_id, :ad_soyad, :telefon, :eposta, :hizmet, :tarih, :saat,
+                 :personel, :durum, :hasta_notu, :sms)';
+
+    $pdo = baglanti();
+    $sorgu = $pdo->prepare($sql);
+    $sorgu->execute([
+        ':kullanici_id' => $kullaniciId,
+        ':ad_soyad'     => (string) ($veri['ad_soyad'] ?? ''),
+        ':telefon'      => (string) ($veri['telefon'] ?? ''),
+        ':eposta'       => (string) ($veri['eposta'] ?? '') !== '' ? (string) $veri['eposta'] : null,
+        ':hizmet'       => (string) ($veri['hizmet'] ?? ''),
+        ':tarih'        => (string) ($veri['tarih'] ?? ''),
+        ':saat'         => (string) ($veri['saat'] ?? ''),
+        ':personel'     => (string) ($veri['personel'] ?? 'farketmez'),
+        ':durum'        => 'bekliyor',
+        ':hasta_notu'   => (string) ($veri['not'] ?? '') !== '' ? (string) $veri['not'] : null,
+        ':sms'          => !empty($veri['sms']) ? 1 : 0,
+    ]);
+
+    return (int) $pdo->lastInsertId();
+}
+
+/**
+ * Mevcut randevuyu id değerine göre günceller.
+ * Yalnızca kaydın sahibi veya yönetici (null) güncelleme yapabilir.
+ */
+function randevu_guncelle(int $id, array $veri, ?int $kullaniciId): bool
+{
+    $mevcut = randevu_getir($id, $kullaniciId);
+    if ($mevcut === null) {
+        return false;
+    }
+
+    $sql = 'UPDATE `randevular`
+            SET `ad_soyad` = :ad_soyad,
+                `telefon` = :telefon,
+                `eposta` = :eposta,
+                `hizmet` = :hizmet,
+                `tarih` = :tarih,
+                `saat` = :saat,
+                `personel` = :personel,
+                `hasta_notu` = :hasta_notu,
+                `sms` = :sms
+            WHERE `id` = :id AND `kullanici_id` = :kullanici_id';
+
+    // Sahiplik yukarıda denetlendi; kaydın sahibi güncellemede değişmez.
+    $sorgu = baglanti()->prepare($sql);
+    $sorgu->execute([
+        ':id'           => $id,
+        ':kullanici_id' => $mevcut['kullanici_id'],
+        ':ad_soyad'     => (string) ($veri['ad_soyad'] ?? ''),
+        ':telefon'      => (string) ($veri['telefon'] ?? ''),
+        ':eposta'       => (string) ($veri['eposta'] ?? '') !== '' ? (string) $veri['eposta'] : null,
+        ':hizmet'       => (string) ($veri['hizmet'] ?? ''),
+        ':tarih'        => (string) ($veri['tarih'] ?? ''),
+        ':saat'         => (string) ($veri['saat'] ?? ''),
+        ':personel'     => (string) ($veri['personel'] ?? 'farketmez'),
+        ':hasta_notu'   => (string) ($veri['not'] ?? '') !== '' ? (string) $veri['not'] : null,
+        ':sms'          => !empty($veri['sms']) ? 1 : 0,
+    ]);
+
+    return true;
+}
+
+/**
+ * Randevuyu id değerine göre siler.
+ * Yalnızca kaydın sahibi veya yönetici (null) silebilir.
+ */
+function randevu_sil(int $id, ?int $kullaniciId): bool
+{
+    $mevcut = randevu_getir($id, $kullaniciId);
+    if ($mevcut === null) {
+        return false;
+    }
+
+    $sorgu = baglanti()->prepare(
+        'DELETE FROM `randevular` WHERE `id` = :id AND `kullanici_id` = :kullanici_id'
+    );
+    $sorgu->execute([':id' => $id, ':kullanici_id' => $mevcut['kullanici_id']]);
+
+    return $sorgu->rowCount() > 0;
+}
+
+/**
+ * Randevunun durumunu günceller.
+ * Yalnızca kaydın sahibi veya yönetici (null) güncelleyebilir.
+ */
+function randevu_durum_guncelle(int $id, string $yeniDurum, ?int $kullaniciId): bool
+{
     if (!isset(durumlar()[$yeniDurum])) {
         return false;
     }
 
-    foreach ($_SESSION['randevular'] as $indeks => $randevu) {
-        if ((int) ($randevu['id'] ?? 0) === $id) {
-            $_SESSION['randevular'][$indeks]['durum'] = $yeniDurum;
-            return true;
-        }
+    $mevcut = randevu_getir($id, $kullaniciId);
+    if ($mevcut === null) {
+        return false;
     }
 
-    return false;
+    $sorgu = baglanti()->prepare(
+        'UPDATE `randevular`
+         SET `durum` = :durum
+         WHERE `id` = :id AND `kullanici_id` = :kullanici_id'
+    );
+    $sorgu->execute([
+        ':durum'        => $yeniDurum,
+        ':id'           => $id,
+        ':kullanici_id' => $mevcut['kullanici_id'],
+    ]);
+
+    return $sorgu->rowCount() > 0;
+}
+
+/**
+ * Demo verilerini yeniden yükler: tabloyu temizler ve örnek kayıtları ekler.
+ * İşlem tek bir transaction içinde yapılır; hata olursa geri alınır.
+ * Kayıtlar 1'den başlayan sabit id değerleriyle eklenir; böylece örnek
+ * SELECT sorgularındaki id = 3 beklentisi korunur.
+ *
+ * @return int Eklenen kayıt sayısı.
+ */
+function randevulari_sifirla(): int
+{
+    $pdo = baglanti();
+    $pdo->beginTransaction();
+
+    try {
+        $pdo->exec('DELETE FROM `randevular`');
+
+        $sorgu = $pdo->prepare(
+            'INSERT INTO `randevular`
+                (`id`, `kullanici_id`, `ad_soyad`, `telefon`, `eposta`, `hizmet`, `tarih`, `saat`,
+                 `personel`, `durum`, `hasta_notu`, `sms`)
+             VALUES
+                (:id, :kullanici_id, :ad_soyad, :telefon, :eposta, :hizmet, :tarih, :saat,
+                 :personel, :durum, :hasta_notu, :sms)'
+        );
+
+        $sayi = 0;
+        foreach (varsayilan_randevular() as $randevu) {
+            $sayi++;
+            $sorgu->execute([
+                ':id'           => (int) ($randevu['id'] ?? $sayi),
+                ':kullanici_id' => (int) ($randevu['kullanici_id'] ?? 1),
+                ':ad_soyad'   => (string) ($randevu['ad_soyad'] ?? ''),
+                ':telefon'    => (string) ($randevu['telefon'] ?? ''),
+                ':eposta'     => (string) ($randevu['eposta'] ?? '') !== '' ? (string) $randevu['eposta'] : null,
+                ':hizmet'     => (string) ($randevu['hizmet'] ?? ''),
+                ':tarih'      => (string) ($randevu['tarih'] ?? ''),
+                ':saat'       => (string) ($randevu['saat'] ?? ''),
+                ':personel'   => (string) ($randevu['personel'] ?? 'farketmez'),
+                ':durum'      => (string) ($randevu['durum'] ?? 'bekliyor'),
+                ':hasta_notu' => (string) ($randevu['not'] ?? '') !== '' ? (string) $randevu['not'] : null,
+                ':sms'        => 0,
+            ]);
+        }
+
+        $pdo->commit();
+
+        return $sayi;
+    } catch (Throwable $hata) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+
+        throw $hata;
+    }
 }
 
 /* -------------------------------------------------------------------------
@@ -756,8 +1171,18 @@ function mevcut_filtreler(): array
         $tarih = '';
     }
 
+    // Hesap filtresi yalnızca yönetici ekranında kullanılır.
+    $hesap = (string) ($_GET['hesap'] ?? '');
+    if (!preg_match('/^[1-9]\d{0,9}$/', $hesap)) {
+        $hesap = '';
+    }
+
     $sirala = (string) ($_GET['sirala'] ?? 'akilli');
-    $izinliSiralama = ['akilli', 'tarih-artan', 'tarih-azalan', 'isim', 'yeni'];
+    // Önceden belirlenmiş sıralama seçenekleri (4. hafta)
+    $izinliSiralama = [
+        'akilli', 'tarih-artan', 'tarih-azalan',
+        'id-artan', 'id-azalan', 'isim', 'yeni',
+    ];
     if (!in_array($sirala, $izinliSiralama, true)) {
         $sirala = 'akilli';
     }
@@ -772,6 +1197,7 @@ function mevcut_filtreler(): array
         'hizmet'  => $hizmet,
         'durum'   => $durum,
         'tarih'   => $tarih,
+        'hesap'   => $hesap,
         'sirala'  => $sirala,
         'takvim'  => $takvim,
     ];
@@ -782,14 +1208,15 @@ function filtre_aktif_mi(array $filtreler): bool
     return $filtreler['q'] !== ''
         || $filtreler['hizmet'] !== ''
         || $filtreler['durum'] !== ''
-        || $filtreler['tarih'] !== '';
+        || $filtreler['tarih'] !== ''
+        || $filtreler['hesap'] !== '';
 }
 
 function sorgu_olustur(array $filtreler): string
 {
     $parametreler = [];
 
-    foreach (['q', 'hizmet', 'durum', 'tarih'] as $anahtar) {
+    foreach (['q', 'hizmet', 'durum', 'tarih', 'hesap'] as $anahtar) {
         if (($filtreler[$anahtar] ?? '') !== '') {
             $parametreler[$anahtar] = $filtreler[$anahtar];
         }
@@ -829,10 +1256,15 @@ function filtrele_ve_sirala(array $randevular, array $filtreler): array
     $hizmet = (string) ($filtreler['hizmet'] ?? '');
     $durum = (string) ($filtreler['durum'] ?? '');
     $tarih = (string) ($filtreler['tarih'] ?? '');
+    $hesap = (string) ($filtreler['hesap'] ?? '');
 
     $sonuc = [];
 
     foreach ($randevular as $randevu) {
+        if ($hesap !== '' && (string) ($randevu['kullanici_id'] ?? '') !== $hesap) {
+            continue;
+        }
+
         if ($hizmet !== '' && (string) ($randevu['hizmet'] ?? '') !== $hizmet) {
             continue;
         }
@@ -878,6 +1310,14 @@ function filtrele_ve_sirala(array $randevular, array $filtreler): array
 
         if ($sirala === 'tarih-azalan') {
             return $zamanB <=> $zamanA;
+        }
+
+        if ($sirala === 'id-artan') {
+            return ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0));
+        }
+
+        if ($sirala === 'id-azalan') {
+            return ((int) ($b['id'] ?? 0)) <=> ((int) ($a['id'] ?? 0));
         }
 
         if ($sirala === 'isim') {
@@ -1091,11 +1531,105 @@ function tarih_gecerli_mi(string $tarih): bool
 }
 
 /**
+ * Hastane pazar günleri kapalıdır.
+ */
+function hastane_acik_mi(string $tarih): bool
+{
+    return date('N', strtotime($tarih)) !== '7';
+}
+
+/**
+ * Randevu formunun açılış tarihi: bugün kapalıysa veya son saat geçtiyse sıradaki açık gün.
+ */
+function ilk_uygun_gun(): string
+{
+    $saatler = saat_dilimleri();
+    $gun = date('H:i') < end($saatler) ? date('Y-m-d') : date('Y-m-d', strtotime('+1 day'));
+
+    return hastane_acik_mi($gun) ? $gun : date('Y-m-d', strtotime($gun . ' +1 day'));
+}
+
+/**
+ * "11:30" gibi bir saati gün başından itibaren dakikaya çevirir.
+ */
+function saat_dakika(string $saat): int
+{
+    [$sa, $dk] = array_map('intval', explode(':', $saat));
+
+    return $sa * 60 + $dk;
+}
+
+/**
+ * Seçilen saatin uygun olup olmadığını tüm hesapların randevularına bakarak denetler.
+ * - Bir doktorun muayeneleri üst üste gelemez. Süre poliklinikten okunur; örneğin
+ *   40 dakikalık psikiyatri muayenesi 11:00'de başlarsa 11:30 da doludur.
+ * - "Fark etmez" ile alınan randevular da poliklinikteki bir doktoru doldurur.
+ * İptal edilen randevular saati doldurmaz.
+ *
+ * @return string|null Uygun değilse hata mesajı, uygunsa null.
+ */
+function randevu_cakismasi(string $hizmet, string $personel, string $tarih, string $saat, int $haricId = 0): ?string
+{
+    $sorgu = baglanti()->prepare(
+        "SELECT `personel`, TIME_FORMAT(`saat`, '%H:%i') AS `saat`
+         FROM `randevular`
+         WHERE `hizmet` = :hizmet
+           AND `tarih` = :tarih
+           AND `durum` <> 'iptal'
+           AND `id` <> :haric_id"
+    );
+    $sorgu->execute([
+        ':hizmet'   => $hizmet,
+        ':tarih'    => $tarih,
+        ':haric_id' => $haricId,
+    ]);
+
+    $sure = (int) hizmet_bilgisi($hizmet)['sure'];
+    $baslangic = saat_dakika($saat);
+    $doluDoktorlar = [];
+    $doktorsuz = [];
+
+    foreach ($sorgu->fetchAll() as $satir) {
+        $dakika = saat_dakika((string) $satir['saat']);
+        if (abs($dakika - $baslangic) >= $sure) {
+            continue;
+        }
+
+        if ($satir['personel'] === 'farketmez') {
+            $doktorsuz[] = $dakika;
+        } else {
+            $doluDoktorlar[(string) $satir['personel']] = true;
+        }
+    }
+
+    if ($personel !== 'farketmez' && isset($doluDoktorlar[$personel])) {
+        return personel_bilgisi($personel)['ad'] . ' bu tarih ve saatte dolu. Başka bir saat veya doktor seçin.';
+    }
+
+    // Doktoru belli olmayan randevulardan aynı anda en çok kaçı sürüyor?
+    $ayniAnda = 0;
+    foreach (array_merge([$baslangic], $doktorsuz) as $an) {
+        $ayniAnda = max($ayniAnda, count(array_filter(
+            $doktorsuz,
+            static fn (int $dakika): bool => $dakika <= $an && $an < $dakika + $sure
+        )));
+    }
+
+    $bosDoktor = count(poliklinik_doktorlari($hizmet)) - count($doluDoktorlar);
+    if ($ayniAnda >= $bosDoktor) {
+        return 'Bu poliklinikte seçilen saatte boş doktor kalmadı. Lütfen başka bir saat seçin.';
+    }
+
+    return null;
+}
+
+/**
  * Form verisini doğrular.
  *
+ * @param int $haricId Güncelleme sırasında çakışma kontrolünde yok sayılacak kayıt.
  * @return array{veri: array, hatalar: array<string, string>}
  */
-function randevu_dogrula(array $girdi, array $randevular): array
+function randevu_dogrula(array $girdi, int $haricId = 0): array
 {
     $hizmetler = hizmetler();
     $personeller = personeller();
@@ -1173,6 +1707,8 @@ function randevu_dogrula(array $girdi, array $randevular): array
         $hatalar['tarih'] = 'Geçmiş bir tarihe randevu oluşturulamaz.';
     } elseif ($tarih > date('Y-m-d', strtotime('+1 year'))) {
         $hatalar['tarih'] = 'Randevu en fazla bir yıl sonrası için oluşturulabilir.';
+    } elseif (!hastane_acik_mi($tarih)) {
+        $hatalar['tarih'] = 'Hastanemiz pazar günleri kapalıdır. Pazartesi – Cumartesi arasında bir gün seçin.';
     }
 
     if ($saat === '') {
@@ -1188,14 +1724,11 @@ function randevu_dogrula(array $girdi, array $randevular): array
     }
 
     if (!isset($hatalar['tarih']) && !isset($hatalar['saat']) && $tarih !== '' && $saat !== '') {
-        foreach ($randevular as $randevu) {
-            if (($randevu['durum'] ?? '') === 'iptal') {
-                continue;
-            }
+        if (isset($hizmetler[$hizmet])) {
+            $cakisma = randevu_cakismasi($hizmet, $personel, $tarih, $saat, $haricId);
 
-            if ((string) ($randevu['tarih'] ?? '') === $tarih && (string) ($randevu['saat'] ?? '') === $saat) {
-                $hatalar['saat'] = 'Bu tarih ve saatte zaten bir randevu var. Lütfen başka bir saat seçin.';
-                break;
+            if ($cakisma !== null) {
+                $hatalar['saat'] = $cakisma;
             }
         }
     }

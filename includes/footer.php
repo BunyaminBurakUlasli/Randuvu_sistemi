@@ -82,11 +82,11 @@ $hizmetListesi = hizmetler();
                     </li>
                     <li>
                         <svg class="icon" aria-hidden="true"><use href="#icon-phone"></use></svg>
-                        <a href="tel:+905389109005">+90 538 910 90 05</a>
+                        <a href="tel:+902120000000">+90 212 000 00 00</a>
                     </li>
                     <li>
                         <svg class="icon" aria-hidden="true"><use href="#icon-mail"></use></svg>
-                        <a href="mailto:Yonca Hastanesi@gmail.com">Yonca Hastanesi@gmail.com</a>
+                        <a href="mailto:iletisim@yonca.test">iletisim@yonca.test</a>
                     </li>
                     <li>
                         <svg class="icon" aria-hidden="true"><use href="#icon-clock"></use></svg>
@@ -94,15 +94,17 @@ $hizmetListesi = hizmetler();
                     </li>
                 </ul>
 
+                <?php if (yonetici_mi(aktif_kullanici_id())): ?>
                 <form method="post" action="sifirla.php" class="footer-reset-form"
                       data-onay
                       data-onay-baslik="Demo verileri sıfırlansın mı?"
-                      data-onay-metin="Eklediğiniz tüm randevular silinir ve örnek kayıtlar yeniden yüklenir."
+                      data-onay-metin="Bütün hesapların randevuları kalıcı olarak silinir, yalnızca 10 örnek kayıt geri yüklenir."
                       data-onay-buton="Evet, sıfırla">
                     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
                     <input type="hidden" name="donus" value="index.php">
                     <button type="submit" class="footer-reset">Demo verilerini sıfırla</button>
                 </form>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -196,6 +198,6 @@ $hizmetListesi = hizmetler();
     </div>
 </div>
 
-<script src="assets/js/app.js?v=2.0" defer></script>
+<script src="assets/js/app.js?v=2.2" defer></script>
 </body>
 </html>

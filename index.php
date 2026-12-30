@@ -3,10 +3,16 @@
  * YoncaHastanesi — Ana sayfa / Genel bakış
  */
 require_once __DIR__ . '/functions.php';
-oturum_hazirla();
+$kullanici = giris_zorunlu();
+$kapsam = kayit_kapsami($kullanici);
+$yonetici = $kapsam === null; // değilse hasta görünümü
+$hesaplar = $yonetici ? hesaplari_getir() : [];
 
 $filtreler = mevcut_filtreler();
-$tumRandevular = randevulari_getir();
+if (!isset($hesaplar[(int) $filtreler['hesap']])) {
+    $filtreler['hesap'] = '';
+}
+$tumRandevular = randevulari_getir($kapsam);
 $istatistik = istatistikler($tumRandevular);
 $randevular = filtrele_ve_sirala($tumRandevular, $filtreler);
 $bugunRandevular = bugunun_randevulari($tumRandevular);
@@ -49,6 +55,9 @@ if ($filtreler['durum'] !== '') {
 if ($filtreler['tarih'] !== '') {
     $aktifFiltreler[] = ['anahtar' => 'tarih', 'etiket' => 'Tarih: ' . turkce_tarih($filtreler['tarih'])];
 }
+if ($filtreler['hesap'] !== '') {
+    $aktifFiltreler[] = ['anahtar' => 'hesap', 'etiket' => 'Hesap: ' . $hesaplar[(int) $filtreler['hesap']]['ad_soyad']];
+}
 
 $sayfa_baslik = 'Yonca Hastanesi — Hastane Randevu Yönetim Sistemi';
 $meta_aciklama = 'Yonca Hastanesi ile poliklinikleri, doktorları ve günlük muayene programını tek bir düzenli panelde yönetin.';
@@ -63,10 +72,16 @@ require __DIR__ . '/includes/header.php';
             <div class="hero-copy reveal">
                 <span class="eyebrow">
                     <svg class="icon" aria-hidden="true"><use href="#icon-stethoscope"></use></svg>
-                    Hastane poliklinikleri için
+                    <?= $yonetici ? 'Hastane poliklinikleri için' : 'Hoş geldiniz, ' . e($kullanici['ad_soyad']) ?>
+
                 </span>
-                <h1>Hastane randevularınızı <em>tek ekranda</em> yönetin.</h1>
-                <p class="lead">Poliklinikler, doktorlar ve günlük muayene programı tek panelde. Yonca Hastanesi ile hasta akışını sakin ve düzenli yönetin.</p>
+                <?php if ($yonetici): ?>
+                    <h1>Hastane randevularınızı <em>tek ekranda</em> yönetin.</h1>
+                    <p class="lead">Poliklinikler, doktorlar ve günlük muayene programı tek panelde. Yonca Hastanesi ile hasta akışını sakin ve düzenli yönetin.</p>
+                <?php else: ?>
+                    <h1>Randevunuzu <em>kolayca</em> alın.</h1>
+                    <p class="lead">Polikliniği, doktoru ve size uygun saati seçin. Talebiniz yöneticiye gider, onaylandığında burada görürsünüz.</p>
+                <?php endif; ?>
 
                 <div class="hero-actions">
                     <a class="btn btn--primary" href="ekle.php">
@@ -87,16 +102,20 @@ require __DIR__ . '/includes/header.php';
             </div>
 
             <div class="hero-visual reveal reveal--d1">
-                <!-- Tahmini Gelir Çipini üste (top) alıp satır içi CSS ile büyütüyoruz -->
+                <!-- Tahmini Gelir Çipini üste (top) alıp satır içi CSS ile büyütüyoruz (yalnızca yönetici) -->
                 <div class="float-chip float-chip--top" style="font-size: 1.15rem; padding: 12px 24px; z-index: 10;">
-                    <svg class="icon" aria-hidden="true" style="width: 24px; height: 24px;"><use href="#icon-wallet"></use></svg>
-                    <strong><?= e(para_formatla($istatistik['ciro'])) ?></strong> tahmini gelir
+                    <svg class="icon" aria-hidden="true" style="width: 24px; height: 24px;"><use href="#icon-<?= $yonetici ? 'wallet' : 'check-circle' ?>"></use></svg>
+                    <?php if ($yonetici): ?>
+                        <strong><?= e(para_formatla($istatistik['ciro'])) ?></strong> tahmini gelir
+                    <?php else: ?>
+                        <strong><?= (int) $istatistik['durumlar']['onaylandi'] ?></strong> onaylı randevu
+                    <?php endif; ?>
                 </div>
 
                 <div class="agenda-card">
                     <div class="agenda-head">
                         <div>
-                            <span class="agenda-kicker">Bugünün muayene programı</span>
+                            <span class="agenda-kicker"><?= $yonetici ? 'Bugünün muayene programı' : 'Bugünkü randevularım' ?></span>
                             <strong><?= e(turkce_tarih(date('Y-m-d'), true)) ?></strong>
                         </div>
                         <span class="agenda-live">Canlı</span>
@@ -129,14 +148,16 @@ require __DIR__ . '/includes/header.php';
                     </div>
 
                     <div class="agenda-foot">
-                        <div class="agenda-foot__top">
-                            <span>Günlük doluluk</span>
-                            <strong>%<?= (int) $istatistik['doluluk'] ?></strong>
-                        </div>
-                        <div class="progress"><span style="--progress: <?= (int) $istatistik['doluluk'] ?>%"></span></div>
+                        <?php if ($yonetici): ?>
+                            <div class="agenda-foot__top">
+                                <span>Günlük doluluk</span>
+                                <strong>%<?= (int) $istatistik['doluluk'] ?></strong>
+                            </div>
+                            <div class="progress"><span style="--progress: <?= (int) $istatistik['doluluk'] ?>%"></span></div>
+                        <?php endif; ?>
                         <div class="agenda-foot__sub">
-                            <span><?= (int) $istatistik['bugun'] ?> / 12 randevu</span>
-                            <a href="ekle.php">Randevu ekle <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg></a>
+                            <span><?= $yonetici ? (int) $istatistik['bugun'] . ' / 12 randevu' : (int) $istatistik['bekleyen'] . ' randevu onay bekliyor' ?></span>
+                            <a href="ekle.php"><?= $yonetici ? 'Randevu ekle' : 'Randevu al' ?> <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg></a>
                         </div>
                     </div>
                 </div>
@@ -179,16 +200,16 @@ require __DIR__ . '/includes/header.php';
                     <span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="#icon-alert"></use></svg></span>
                 </div>
                 <strong class="stat-value"><?= (int) $istatistik['bekleyen'] ?></strong>
-                <span class="stat-meta">İlginizi bekliyor <span class="stat-pill">aksiyon</span></span>
+                <span class="stat-meta"><?= $yonetici ? 'İlginizi bekliyor' : 'Yönetici onayında' ?> <span class="stat-pill"><?= $yonetici ? 'aksiyon' : 'bekliyor' ?></span></span>
             </article>
 
             <article class="stat-card tone-teal reveal reveal--d3">
                 <div class="stat-top">
-                    <span class="stat-label">Tahmini gelir</span>
-                    <span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="#icon-wallet"></use></svg></span>
+                    <span class="stat-label"><?= $yonetici ? 'Tahmini gelir' : 'Onaylanan' ?></span>
+                    <span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="#icon-<?= $yonetici ? 'wallet' : 'check-circle' ?>"></use></svg></span>
                 </div>
-                <strong class="stat-value"><?= e(para_formatla($istatistik['ciro'])) ?></strong>
-                <span class="stat-meta">İptaller hariç <span class="stat-pill">güncel</span></span>
+                <strong class="stat-value"><?= $yonetici ? e(para_formatla($istatistik['ciro'])) : (int) $istatistik['durumlar']['onaylandi'] ?></strong>
+                <span class="stat-meta"><?= $yonetici ? 'İptaller hariç' : 'Kesinleşen randevu' ?> <span class="stat-pill">güncel</span></span>
             </article>
         </div>
     </div>
@@ -199,9 +220,15 @@ require __DIR__ . '/includes/header.php';
     <div class="shell">
         <div class="section-head">
             <div class="section-head__text">
+                <?php if (!$yonetici): ?>
+                <span class="kicker">Randevularım</span>
+                <h2>Randevularınızı <span class="grad-text">takip edin</span></h2>
+                <p>“Bekliyor” randevunuz yönetici onayındadır, “Onaylandı” randevunuz kesinleşmiştir. Gelemeyecekseniz randevunuzu iptal edebilirsiniz.</p>
+                <?php else: ?>
                 <span class="kicker">Hasta akışı</span>
                 <h2>Gününüzü <span class="grad-text">planlayın</span></h2>
-                <p>Hasta adı, poliklinik ve duruma göre arayın; kayıtları tek dokunuşla yönetin. Tüm veriler oturumunuz boyunca güvenle saklanır.</p>
+                <p>Hasta adı ve poliklinikte kelimeyle arayın; durum, poliklinik ve tarihe göre filtreleyin, tarih veya id'ye göre iki yönde sıralayın. Tüm veriler MySQL veritabanında saklanır.</p>
+                <?php endif; ?>
             </div>
             <div class="section-head__actions">
                 <a class="btn btn--soft btn--sm" href="ekle.php">
@@ -211,11 +238,22 @@ require __DIR__ . '/includes/header.php';
             </div>
         </div>
 
+        <?php if ($yonetici && $istatistik['bekleyen'] > 0 && $filtreler['durum'] !== 'bekliyor'): ?>
+            <div class="alert alert--warning onay-uyarisi" role="status">
+                <svg class="icon" aria-hidden="true"><use href="#icon-clock"></use></svg>
+                <div>
+                    <strong><?= (int) $istatistik['bekleyen'] ?> randevu onayınızı bekliyor</strong>
+                    <p>Onayladığınız randevu hastanın listesinde de “Onaylandı” olarak görünür.</p>
+                </div>
+                <a class="btn btn--primary btn--sm" href="index.php?durum=bekliyor#randevular">Bekleyenleri göster</a>
+            </div>
+        <?php endif; ?>
+
         <form class="filter-bar" method="get" action="index.php" role="search">
             <div class="filter-search">
                 <svg class="icon" aria-hidden="true"><use href="#icon-search"></use></svg>
                 <label class="sr-only" for="q">Randevu ara</label>
-                <input type="search" id="q" name="q" value="<?= e($filtreler['q']) ?>" placeholder="Hasta adı, telefon veya poliklinik ara...">
+                <input type="search" id="q" name="q" value="<?= e($filtreler['q']) ?>" placeholder="<?= $yonetici ? 'Hasta adı, telefon veya poliklinik ara...' : 'Poliklinik ara...' ?>">
             </div>
 
             <label class="sr-only" for="filtreHizmet">Polikliniğe göre filtrele</label>
@@ -233,6 +271,16 @@ require __DIR__ . '/includes/header.php';
                     <option value="<?= e($anahtar) ?>" <?= $filtreler['durum'] === $anahtar ? 'selected' : '' ?>><?= e($durum['ad']) ?></option>
                 <?php endforeach; ?>
             </select>
+
+            <?php if ($yonetici): ?>
+                <label class="sr-only" for="filtreHesap">Kaydı ekleyen hesaba göre filtrele</label>
+                <select name="hesap" id="filtreHesap" data-auto-submit>
+                    <option value="">Tüm hesaplar</option>
+                    <?php foreach ($hesaplar as $hesapId => $hesap): ?>
+                        <option value="<?= (int) $hesapId ?>" <?= $filtreler['hesap'] === (string) $hesapId ? 'selected' : '' ?>><?= e($hesap['ad_soyad']) ?> (<?= (int) $hesap['sayi'] ?>)</option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
 
             <div class="filter-date">
                 <svg class="icon" aria-hidden="true"><use href="#icon-calendar"></use></svg>
@@ -274,7 +322,8 @@ require __DIR__ . '/includes/header.php';
                 <div class="list-head">
                     <h3 class="list-title" id="listeBaslik">
                         <svg class="icon" aria-hidden="true"><use href="#icon-calendar"></use></svg>
-                        Randevu listesi
+                        <?= $yonetici ? 'Bütün randevular' : 'Randevularım' ?>
+
                         <span class="count"><?= count($randevular) ?></span>
                     </h3>
 
@@ -284,12 +333,15 @@ require __DIR__ . '/includes/header.php';
                             <input type="hidden" name="hizmet" value="<?= e($filtreler['hizmet']) ?>">
                             <input type="hidden" name="durum" value="<?= e($filtreler['durum']) ?>">
                             <input type="hidden" name="tarih" value="<?= e($filtreler['tarih']) ?>">
+                            <input type="hidden" name="hesap" value="<?= e($filtreler['hesap']) ?>">
                             <input type="hidden" name="takvim" value="<?= e($filtreler['takvim']) ?>">
                             <label class="sr-only" for="sirala">Sıralama</label>
                             <select name="sirala" id="sirala" data-auto-submit>
                                 <option value="akilli" <?= $filtreler['sirala'] === 'akilli' ? 'selected' : '' ?>>Akıllı sıralama</option>
                                 <option value="tarih-artan" <?= $filtreler['sirala'] === 'tarih-artan' ? 'selected' : '' ?>>Tarih (eski → yeni)</option>
                                 <option value="tarih-azalan" <?= $filtreler['sirala'] === 'tarih-azalan' ? 'selected' : '' ?>>Tarih (yeni → eski)</option>
+                                <option value="id-artan" <?= $filtreler['sirala'] === 'id-artan' ? 'selected' : '' ?>>Kayıt No / id (artan)</option>
+                                <option value="id-azalan" <?= $filtreler['sirala'] === 'id-azalan' ? 'selected' : '' ?>>Kayıt No / id (azalan)</option>
                                 <option value="isim" <?= $filtreler['sirala'] === 'isim' ? 'selected' : '' ?>>İsim (A → Z)</option>
                                 <option value="yeni" <?= $filtreler['sirala'] === 'yeni' ? 'selected' : '' ?>>Son eklenenler</option>
                             </select>
@@ -315,14 +367,21 @@ require __DIR__ . '/includes/header.php';
                         <div class="empty-orbit">
                             <svg class="icon" aria-hidden="true"><use href="#icon-calendar"></use></svg>
                         </div>
-                        <h3>Bu filtreye uygun randevu bulunamadı</h3>
-                        <p>Farklı bir arama deneyin veya filtreleri temizleyerek tüm kayıtları görüntüleyin.</p>
+                        <?php if ($tumRandevular): ?>
+                            <h3>Bu filtreye uygun randevu bulunamadı</h3>
+                            <p>Farklı bir arama deneyin veya filtreleri temizleyerek tüm kayıtları görüntüleyin.</p>
+                        <?php else: ?>
+                            <h3>Henüz randevu yok</h3>
+                            <p>Poliklinik, doktor ve saat seçerek ilk randevuyu oluşturun.</p>
+                        <?php endif; ?>
                         <div class="empty-actions">
                             <a class="btn btn--primary btn--sm" href="ekle.php">
                                 <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
                                 Yeni randevu
                             </a>
-                            <a class="btn btn--ghost btn--sm" href="index.php">Filtreleri temizle</a>
+                            <?php if ($tumRandevular): ?>
+                                <a class="btn btn--ghost btn--sm" href="index.php">Filtreleri temizle</a>
+                            <?php endif; ?>
                         </div>
                     </div>
                 <?php else: ?>
@@ -342,6 +401,8 @@ require __DIR__ . '/includes/header.php';
                                     $hizmet = hizmet_bilgisi((string) $randevu['hizmet']);
                                     $durum = durum_bilgisi((string) $randevu['durum']);
                                     $personel = personel_bilgisi((string) $randevu['personel']);
+                                    $izin = randevu_izinleri($randevu, $yonetici);
+                                    $sahip = $hesaplar[(int) $randevu['kullanici_id']]['ad_soyad'] ?? 'Bilinmiyor';
 
                                     $detay = [
                                         'ad' => (string) $randevu['ad_soyad'],
@@ -368,6 +429,9 @@ require __DIR__ . '/includes/header.php';
                                                 <span class="customer-text">
                                                     <strong><?= e($randevu['ad_soyad']) ?></strong>
                                                     <span><?= e($randevu['telefon']) ?></span>
+                                                    <?php if ($yonetici): ?>
+                                                        <span><?= $sahip === $randevu['ad_soyad'] ? 'Hasta kendisi aldı' : 'Ekleyen: ' . e($sahip) ?></span>
+                                                    <?php endif; ?>
                                                 </span>
                                             </div>
                                         </td>
@@ -404,7 +468,14 @@ require __DIR__ . '/includes/header.php';
                                                     <svg class="icon" aria-hidden="true"><use href="#icon-eye"></use></svg>
                                                 </button>
 
-                                                <?php if ($randevu['durum'] === 'bekliyor'): ?>
+                                                <?php if ($izin['duzenle']): ?>
+                                                <a class="icon-btn" href="duzenle.php?id=<?= (int) $randevu['id'] ?>&donus=<?= e(urlencode($donus)) ?>"
+                                                   title="Randevuyu düzenle" aria-label="<?= e($randevu['ad_soyad']) ?> randevusunu düzenle">
+                                                    <svg class="icon" aria-hidden="true"><use href="#icon-edit"></use></svg>
+                                                </a>
+                                                <?php endif; ?>
+
+                                                <?php if ($izin['onayla']): ?>
                                                     <form method="post" action="durum.php" class="inline-form">
                                                         <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
                                                         <input type="hidden" name="id" value="<?= (int) $randevu['id'] ?>">
@@ -414,7 +485,7 @@ require __DIR__ . '/includes/header.php';
                                                             <svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>
                                                         </button>
                                                     </form>
-                                                <?php elseif ($randevu['durum'] === 'onaylandi'): ?>
+                                                <?php elseif ($izin['tamamla']): ?>
                                                     <form method="post" action="durum.php" class="inline-form">
                                                         <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
                                                         <input type="hidden" name="id" value="<?= (int) $randevu['id'] ?>">
@@ -426,6 +497,23 @@ require __DIR__ . '/includes/header.php';
                                                     </form>
                                                 <?php endif; ?>
 
+                                                <?php if ($izin['iptal']): ?>
+                                                    <form method="post" action="durum.php" class="inline-form"
+                                                          data-onay
+                                                          data-onay-baslik="Randevu iptal edilsin mi?"
+                                                          data-onay-metin="<?= e($randevu['ad_soyad']) ?> adlı hastanın <?= e(turkce_tarih((string) $randevu['tarih'])) ?> · <?= e($randevu['saat']) ?> randevusu iptal edilecek. Kayıt silinmez, listede “İptal” olarak kalır."
+                                                          data-onay-buton="Evet, iptal et">
+                                                        <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+                                                        <input type="hidden" name="id" value="<?= (int) $randevu['id'] ?>">
+                                                        <input type="hidden" name="durum" value="iptal">
+                                                        <input type="hidden" name="donus" value="<?= e($donus) ?>">
+                                                        <button type="submit" class="icon-btn icon-btn--danger" title="Randevuyu iptal et" aria-label="<?= e($randevu['ad_soyad']) ?> randevusunu iptal et">
+                                                            <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
+                                                        </button>
+                                                    </form>
+                                                <?php endif; ?>
+
+                                                <?php if ($izin['sil']): ?>
                                                 <form method="post" action="sil.php" class="inline-form"
                                                       data-onay
                                                       data-onay-baslik="Randevu silinsin mi?"
@@ -438,6 +526,7 @@ require __DIR__ . '/includes/header.php';
                                                         <svg class="icon" aria-hidden="true"><use href="#icon-trash"></use></svg>
                                                     </button>
                                                 </form>
+                                                <?php endif; ?>
                                             </div>
                                         </td>
                                     </tr>

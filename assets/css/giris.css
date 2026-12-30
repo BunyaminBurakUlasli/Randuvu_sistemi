@@ -1,0 +1,291 @@
+/* YoncaHastanesi — yalnızca giriş ekranı (giris.php) */
+
+.giris {
+    padding: clamp(28px, 5vw, 64px) 0 clamp(40px, 6vw, 80px);
+}
+
+.giris-kart {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+    max-width: 1040px;
+    margin-inline: auto;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+}
+
+/* Sol panel */
+.giris-tanitim {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    min-height: 600px;
+    padding: 40px;
+    overflow: hidden;
+    background: #083b39;
+    color: #fff;
+}
+
+.giris-yonca {
+    position: absolute;
+    top: -70px;
+    right: -110px;
+    width: 440px;
+    height: 440px;
+    fill: #0f766e;
+    transform: rotate(14deg);
+}
+
+.giris-yonca use:nth-of-type(even) {
+    fill: #0d9488;
+}
+
+.giris-tanitim__metin {
+    position: relative;
+}
+
+.giris-tanitim h1 {
+    max-width: 9em;
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 3.2vw, 2.7rem);
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+}
+
+.giris-tanitim p {
+    max-width: 34ch;
+    margin-top: 14px;
+    font-size: 15px;
+    line-height: 1.65;
+    color: #cfe6e2;
+}
+
+/* Sağ panel */
+.giris-alan {
+    padding: clamp(24px, 4vw, 44px);
+}
+
+.giris-sekmeler {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    margin-bottom: 30px;
+    padding: 4px;
+    border-radius: 14px;
+    background: var(--surface-3);
+}
+
+.giris-sekmeler a {
+    padding: 11px 10px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--muted-3);
+}
+
+.giris-sekmeler a:hover {
+    color: var(--ink);
+}
+
+.giris-sekmeler a[aria-current] {
+    background: var(--surface);
+    color: var(--brand-700);
+    box-shadow: var(--shadow-xs);
+}
+
+.giris-alan h2 {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+}
+
+.giris-aciklama {
+    margin: 4px 0 24px;
+    font-size: 14px;
+    color: var(--muted);
+}
+
+.giris-alan .alert {
+    margin-bottom: 20px;
+    font-size: 13.5px;
+}
+
+.giris-alan .alert strong {
+    font-size: 14px;
+}
+
+.giris-form {
+    display: grid;
+    gap: 18px;
+}
+
+.giris-ikili {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    align-items: start;
+}
+
+.giris-form .field > label {
+    font-size: 13.5px;
+    font-weight: 700;
+}
+
+.giris-istege {
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.giris-form .input-wrap input {
+    min-height: 50px;
+    font-size: 15px;
+}
+
+.giris-form .giris-sifre input {
+    padding-right: 74px;
+}
+
+.giris-sifre button {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    padding: 8px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--brand-700);
+    transform: translateY(-50%);
+}
+
+.giris-sifre button:hover {
+    background: var(--surface-3);
+}
+
+.giris-form .field-error {
+    font-size: 13px;
+}
+
+.giris-form .btn--primary {
+    width: 100%;
+    min-height: 52px;
+    margin-top: 4px;
+    background: var(--brand);
+    font-size: 15px;
+}
+
+.giris-form .btn--primary:hover {
+    background: var(--brand-700);
+}
+
+.giris-gecis {
+    margin-top: 20px;
+    font-size: 14px;
+    text-align: center;
+    color: var(--muted);
+}
+
+.giris-gecis a {
+    font-weight: 700;
+    color: var(--brand-700);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.giris a:focus-visible,
+.giris button:focus-visible,
+.giris summary:focus-visible {
+    outline: 3px solid var(--brand-600);
+    outline-offset: 2px;
+}
+
+/* Test hesapları */
+.giris-test {
+    max-width: 1040px;
+    margin: 20px auto 0;
+    font-size: 13.5px;
+    color: var(--muted);
+}
+
+.giris-test summary {
+    width: fit-content;
+    margin-inline: auto;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.giris-test ul {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 36px;
+    margin-top: 8px;
+}
+
+.giris-test strong {
+    margin-right: 6px;
+    color: var(--ink);
+}
+
+/* Küçük ekran */
+@media (max-width: 860px) {
+    .giris-kart {
+        grid-template-columns: 1fr;
+        max-width: 520px;
+    }
+
+    .giris-tanitim {
+        min-height: 0;
+        padding: 26px 24px;
+    }
+
+    .giris-tanitim h1 {
+        font-size: 1.7rem;
+    }
+
+    .giris-tanitim p {
+        display: none;
+    }
+
+    .giris-yonca {
+        top: -46px;
+        right: -60px;
+        width: 210px;
+        height: 210px;
+    }
+
+    .giris-form .input-wrap input {
+        font-size: 16px;
+    }
+}
+
+@media (max-width: 480px) {
+    .giris-ikili {
+        grid-template-columns: 1fr;
+        gap: 18px;
+    }
+}
+
+/* Koyu tema: renkler style.css içindeki değişkenlerden gelir. */
+[data-theme="dark"] .giris-form .btn--primary {
+    background: #0f766e;
+}
+
+[data-theme="dark"] .giris-form .btn--primary:hover {
+    background: #115e59;
+}
+
+[data-theme="dark"] .giris-sekmeler {
+    background: var(--bg);
+}
+
+[data-theme="dark"] .giris-sekmeler a[aria-current] {
+    background: var(--surface-3);
+}
